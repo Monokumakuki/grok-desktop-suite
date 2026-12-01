@@ -81,23 +81,49 @@ async function resolveHostExecutable(preferred) {
   for (const entry of active) {
     if (entry.executablePath && path.basename(entry.executablePath).toLowerCase() === 'grok bot.exe' && fs.existsSync(entry.executablePath)) return entry.executablePath;
   }
-  return findHostExecutable(preferred);
+  const installed = findHostExecutable(preferred);
+  if (installed && fs.existsSync(installed)) return installed;
+  return findHostFromShortcutBackup();
+}
+
+async function findHostFromShortcutBackup() {
+  const manifest = path.join(getShortcutBackupDir(), 'manifest.json');
+  if (!fs.existsSync(manifest)) return '';
+  const command = [
+    '$entries = Get-Content -LiteralPath $env:GROK_LINK_MANIFEST -Raw -Encoding UTF8 | ConvertFrom-Json;',
+    '$shell = New-Object -ComObject WScript.Shell;',
+    'foreach ($entry in $entries) {',
+    '  if (!$entry.backup -or !(Test-Path -LiteralPath $entry.backup -PathType Leaf)) { continue }',
+    '  $target = $shell.CreateShortcut($entry.backup).TargetPath;',
+    "  if ((Split-Path -Leaf $target) -eq 'Grok Bot.exe' -and (Test-Path -LiteralPath $target -PathType Leaf)) {",
+    '    [Console]::OutputEncoding = [Text.Encoding]::UTF8;',
+    '    [Console]::WriteLine($target); break',
+    '  }',
+    '}',
+  ].join(' ');
+  try {
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+      windowsHide: true,
+      timeout: 3500,
+      env: { ...process.env, GROK_LINK_MANIFEST: manifest },
+    });
+    return stdout.trim();
+  } catch {
+    return '';
+  }
 }
 
 async function launchHost(hostPath, port = 9239) {
-  const exe = await resolveHostExecutable(hostPath);
+  const configured = findHostExecutable(hostPath);
+  const exe = configured && fs.existsSync(configured) ? configured : await resolveHostExecutable(hostPath);
   if (!exe || !fs.existsSync(exe)) {
     throw new Error('找不到 Grok Bot 安装路径');
   }
-  const cmd = "Start-Process -FilePath $env:GROK_HOST_EXE -ArgumentList @('--remote-debugging-address=127.0.0.1', ('--remote-debugging-port=' + $env:GROK_HOST_PORT))";
+  const cmd = "Start-Process -FilePath $env:GROK_HOST_EXE -WorkingDirectory (Split-Path -LiteralPath $env:GROK_HOST_EXE) -ArgumentList @('--remote-debugging-address=127.0.0.1', ('--remote-debugging-port=' + $env:GROK_HOST_PORT)) -ErrorAction Stop";
   await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
     windowsHide: true,
     timeout: 5000,
-    env: {
-      ...process.env,
-      GROK_HOST_EXE: path.normalize(exe),
-      GROK_HOST_PORT: String(port),
-    },
+    env: { ...process.env, GROK_HOST_EXE: path.normalize(exe), GROK_HOST_PORT: String(port) },
   });
   return exe;
 }

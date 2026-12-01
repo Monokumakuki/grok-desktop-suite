@@ -364,8 +364,14 @@ function publish() {
 }
 
 function launchHost() {
+  skin?.start({ fast: true });
   launchHostWithDebug(host, runtimePort)
-    .then(() => {
+    .then(executable => {
+      host = executable;
+      if (settings.hostExecutable !== executable) {
+        settings.hostExecutable = executable;
+        try { save(); } catch (error) { logLife('host-path-save-failed', error.code || 'error'); }
+      }
       skin?.start();
       publish();
     })
@@ -1065,7 +1071,7 @@ else {
     reveal = true;
     if (settings?.follow && widget && !widget.isDestroyed()) syncFollower();
     reconcile();
-    if (fileArgs.includes('--skin-only') || fileArgs.includes('--suite')) {
+    if (fileArgs.includes('--skin-only')) {
       skin?.start();
       showPanel();
     }
@@ -1075,11 +1081,9 @@ else {
     settings = loadSettings();
     host = findHostExecutable(settings.hostExecutable || process.env.GROK_BOT_EXE);
     shortcutPatched = hasShortcutBackup();
-    await refreshWallpaperEngineCache();
     cursorTimer = setInterval(checkBubbleCursor, 120);
     hitTimer = setInterval(trackPointerHit, 20);
-    const list = getWallList();
-    if (!list.some(item => item.id === settings.wall)) {
+    if (!settings.wall.startsWith('we:') && !resolveWallpaperPath(settings.wall, assets, userWallDir)) {
       settings.wall = defaults.wall;
     }
     let lastSkinKey = '';
@@ -1097,7 +1101,9 @@ else {
       },
       () => userWallDir
     );
-    if (mode !== 'widget') skin.start();
+    if (mode === 'skin') skin.start();
+    if (mode === 'suite') launchHost();
+    void refreshWallpaperEngineCache().then(() => publish());
     tray = new Tray(icon);
     tray.setToolTip('Grok 壁纸与挂件');
     tray.on('click', () => showPanel());
@@ -1113,7 +1119,6 @@ else {
     startQuotaProbe(applyOfficialQuota);
     addWidget();
     if (mode === 'skin') showPanel();
-    if (mode === 'suite') launchHost();
     logLife('ready', `mode=${mode} follow=${settings.follow}`);
     globalShortcut.register('CommandOrControl+Alt+G', () => {
       addWidget();

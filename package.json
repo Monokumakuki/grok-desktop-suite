@@ -1,1 +1,1 @@
-{"name":"grok-desktop-suite","version":"0.1.0","license":"MIT","main":"src/main.cjs","scripts":{"test":"node --test test/*.test.cjs"}}
+{"name":"grok-desktop-suite","version":"0.1.1","license":"MIT","main":"src/main.cjs","scripts":{"test":"node --test test/*.test.cjs"}}

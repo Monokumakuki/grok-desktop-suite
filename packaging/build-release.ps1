@@ -10,7 +10,7 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $stage = Join-Path $OutputDir ('stage-' + [guid]::NewGuid().ToString('N'))
 $payload = Join-Path $stage 'payload'
 New-Item -ItemType Directory -Force "$payload/runtime" | Out-Null
-foreach ($name in 'src','assets','package.json','LICENSE','README.md','THIRD-PARTY-WindowFollower-LICENSE.txt') {
+foreach ($name in 'src','assets','package.json','LICENSE','README.md','README.en.md','THIRD-PARTY-WindowFollower-LICENSE.txt') {
   Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload -Recurse
 }
 Get-ChildItem -LiteralPath $RuntimeDir | Where-Object { $_.Name -notin @('debug.log','manager') } | Copy-Item -Destination "$payload/runtime" -Recurse

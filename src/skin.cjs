@@ -248,6 +248,9 @@ function installTheme(theme) {
       videoLayer.load?.();
     }
     imgLayer.style.display = 'block';
+    if (!window[key] && theme.motion !== false && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      imgLayer.animate([{ opacity: 0 }, { opacity: wallOpacity }], { duration: 210, easing: 'ease-out' });
+    }
   }
 
   let style = document.getElementById(styleId);
@@ -747,7 +750,7 @@ async function evaluate(url, expression) {
     const timer = setTimeout(() => finish(new Error('宿主连接超时')), 15000);
     ws.addEventListener(
       'open',
-      () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })),
+      () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })),
       { once: true }
     );
     ws.addEventListener('error', () => finish(new Error('宿主调试连接不可用')), { once: true });
@@ -853,17 +856,42 @@ class Skin {
     this.weStatus = { installed: false, running: false, activeTitle: null, source: 'local' };
   }
 
-  start() {
+  start({ fast = false } = {}) {
     if (!this.timer) this.timer = setInterval(() => this.tick(), 2600);
+    if (fast) this.fastUntil = Date.now() + 8000;
     this.tick();
   }
 
   tick() {
-    if (!this.pending && !this.stopping) {
-      this.pending = this.apply().finally(() => {
-        this.pending = null;
+    if (this.pending || this.stopping) return;
+    clearTimeout(this.retryTimer);
+    const fast = Date.now() < this.fastUntil;
+    this.pending = this.apply(fast).then(waiting => {
+      if (waiting && Date.now() < this.fastUntil && !this.stopping) {
+        this.retryTimer = setTimeout(() => this.tick(), 180);
+      }
+    }).finally(() => {
+      this.pending = null;
+    });
+  }
+
+  refreshWallpaperEngineStatus(checkRunning) {
+    if (this.wePending) return this.wePending;
+    this.wePending = Promise.all([
+      getActiveWallpaperEngineItem(),
+      checkRunning ? checkWallpaperEngineRunning() : this.weStatus.running,
+    ]).then(([active, running]) => {
+      Object.assign(this.weStatus, {
+        installed: Boolean(active.installDir),
+        running,
+        activeTitle: active.available ? active.title : null,
+        activeKind: active.available ? active.kind : null,
+        activeType: active.available ? active.weType : null,
       });
-    }
+    }).catch(() => {}).finally(() => {
+      this.wePending = null;
+    });
+    return this.wePending;
   }
 
   async discoverTargets() {
@@ -880,20 +908,12 @@ class Skin {
     return null;
   }
 
-  async apply() {
+  async apply(fast) {
     const settings = this.settings();
     try {
-      const [activeWe, isWeRunning] = await Promise.all([getActiveWallpaperEngineItem(), checkWallpaperEngineRunning()]);
-      this.weStatus = {
-        installed: Boolean(activeWe.installDir),
-        running: isWeRunning,
-        activeTitle: activeWe.available ? activeWe.title : null,
-        activeKind: activeWe.available ? activeWe.kind : null,
-        activeType: activeWe.available ? activeWe.weType : null,
-      };
-
       const discovered = await this.discoverTargets();
       if (!discovered) {
+        if (fast) return true;
         const procs = await probeHostProcesses();
         const desktopStatus = readDesktopStatus();
         if (procs.length > 0) {
@@ -925,10 +945,13 @@ class Skin {
       if (!pages.length) {
         this.lastDetail = { connected: true, hostRunning: true, debugPort: port, needsRestart: false };
         this.report(`调试端口 ${port} 已通 · 未识别 Grok Bot 主页面`);
-        return;
+        return true;
       }
 
-      const media = await resolveWallpaperMedia(settings, this.assets, this.getUserWallDir?.(), isWeRunning);
+      const needsWeProcess = settings.wall.startsWith('we:') && settings.weOnlyWhenRunning;
+      const weStatus = this.refreshWallpaperEngineStatus(true);
+      if (needsWeProcess) await weStatus;
+      const media = await resolveWallpaperMedia(settings, this.assets, this.getUserWallDir?.(), this.weStatus.running);
       if (!media) {
         this.report('未找到当前选中的壁纸文件');
         return;
@@ -999,6 +1022,7 @@ class Skin {
           signature,
           imageSha: media.sha256,
           mediaKind: media.kind,
+          motion: settings.motion,
           mime: media.mime,
           tone: media.tone,
           fit,
@@ -1036,7 +1060,26 @@ class Skin {
             }
           }
         }
-        const res = await evaluate(url, `(${installTheme.toString()})(${JSON.stringify(payload)})`);
+        const install = `(${installTheme.toString()})(theme)`;
+        const res = await evaluate(url, `(async theme => {
+          if (!window.__grokSuiteWallpaper && theme.mediaKind === 'image' && theme.src && document.body) {
+            const image = new Image();
+            image.src = theme.src;
+            let timeout;
+            try {
+              await Promise.race([
+                image.decode(),
+                new Promise((_, reject) => { timeout = setTimeout(reject, 1800); }),
+              ]);
+              window.__grokSuiteImgMeta = { url: theme.src, w: image.naturalWidth, h: image.naturalHeight };
+            } catch {
+              return { applied: false, reason: 'image-not-ready' };
+            } finally {
+              clearTimeout(timeout);
+            }
+          }
+          return ${install};
+        })(${JSON.stringify(payload)})`);
         if (res?.applied) {
           this.painted.add(url);
           applied = true;
@@ -1065,7 +1108,9 @@ class Skin {
       }
     } catch {
       this.report('等待调试连接 · 可点击「重启并接入皮肤」');
+      return true;
     }
+    return settings.skin && !this.lastDetail.applied;
   }
 
   async remove(url) {
@@ -1077,6 +1122,7 @@ class Skin {
   async stop() {
     this.stopping = true;
     clearInterval(this.timer);
+    clearTimeout(this.retryTimer);
     await this.pending;
     await Promise.allSettled([...this.painted].map(url => this.remove(url)));
   }
