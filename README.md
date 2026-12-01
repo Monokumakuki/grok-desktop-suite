@@ -2,6 +2,24 @@
 
 非官方 Windows 桌面套件，为本机 Grok Bot 提供拟人挂件、窗内壁纸与磨砂玻璃。挂件支持窗口跟随、桌面悬浮、吸附、表情彩蛋及官方周用量读取。原始 Grok Bot 安装由用户自行获取。
 
+[下载 Windows x64 EXE](https://github.com/Monokumakuki/grok-desktop-suite/releases/latest)
+
+## 画面展示
+
+### 桌面挂件
+
+<img src="docs/images/widget-preview.webp" alt="Grok 拟人挂件、抱 X 斧小挂饰、额度气泡及侧边工具栏" width="530">
+
+额度气泡显示官方账户用量或手动记录。上图为未录入额度时的界面。
+
+### 内置壁纸
+
+| 浅底角色图鉴 | 深色时装海报 |
+| --- | --- |
+| [![浅底角色图鉴壁纸](docs/images/character-atlas.webp)](assets/wallpapers/Character-Atlas.png) | [![深色时装海报壁纸](docs/images/couture.webp)](assets/wallpapers/Couture.png) |
+
+点击预览可查看原图。套件可分别调节 Grok Bot 输入区和侧栏的磨砂及透明度。
+
 ## 安装与使用
 
 1. 在 Releases 下载 Windows x64 的 Grok Desktop Suite EXE，核对 SHA-256 后运行。
