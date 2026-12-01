@@ -1,0 +1,7 @@
+dist/
+runtime/
+*.exe
+*.dll
+*.log
+.env*
+node_modules/

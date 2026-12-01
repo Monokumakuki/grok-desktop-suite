@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: file: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"><title>Grok 壁纸与挂件</title><link rel="stylesheet" href="settings.css"></head>
+<body><main>
+<header>
+  <div>
+    <h1>Grok 壁纸与挂件</h1>
+    <p id="connection" role="status">正在获取宿主状态</p>
+  </div>
+  <div class="header-actions">
+    <button id="restart-host" type="button" class="accent" hidden>重启 Grok Bot 并接入</button>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="skin">壁纸与外观</button>
+      <button type="button" class="tab" data-tab="widget">桌面挂件</button>
+    </div>
+  </div>
+</header>
+
+<div id="tab-skin">
+  <div id="preview" title="拖动调整位置 · 滚轮缩放大小（与 Grok Bot 窗口同比例）">
+    <div id="preview-stage" class="preview-stage">
+      <div class="preview-frame">
+        <div class="preview-img"></div>
+        <video class="preview-video" autoplay loop muted playsinline hidden></video>
+        <div class="preview-scrim"></div>
+      </div>
+      <div class="preview-chrome">
+        <div class="preview-sidebar">侧栏透明</div>
+        <div class="preview-main">
+          <div class="preview-msg-row">
+            <div class="preview-msg">输出对话效果预览</div>
+            <div class="preview-empty">空白留白区</div>
+          </div>
+          <div class="glass">输入框效果预览</div>
+        </div>
+      </div>
+    </div>
+    <div class="preview-toolbar">
+      <button id="undo-btn" type="button" title="撤销上一步移动或修改 (Ctrl+Z)" disabled>撤销</button>
+      <button id="redo-btn" type="button" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" disabled>重做</button>
+      <button id="toggle-fit" type="button">完整显示</button>
+      <button id="reset-pos" type="button">居中复位</button>
+      <button id="preview-tone" type="button">深色宿主</button>
+    </div>
+    <span class="preview-hint">1:1 窗口比例 · 拖拽随手移动 · 滚轮缩放</span>
+  </div>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2>本地壁纸（置顶）</h2>
+      <div class="row-actions">
+        <button id="next-wall" type="button">下一张</button>
+        <button id="fav-wall" type="button">☆ 收藏当前</button>
+        <button id="import-wall" type="button">+ 导入本地图片</button>
+        <button id="remove-wall" type="button">删除导入</button>
+      </div>
+    </div>
+    <div id="local-grid" class="wall-grid"></div>
+  </section>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2>Wallpaper Engine 联动</h2>
+      <div class="row-actions">
+        <span id="we-status" class="pill">检测中…</span>
+        <label class="inline-check"><input type="checkbox" id="weOnlyWhenRunning"> 仅 WE 运行中才联动</label>
+        <label class="inline-check">无 WE 时回退 <select id="fallbackWall"></select></label>
+      </div>
+    </div>
+    <div id="we-grid" class="wall-grid"></div>
+  </section>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2>懒人一键外观</h2>
+      <div class="row-actions">
+        <label class="inline-check"><input type="checkbox" id="skin"> 启用 Grok Bot 皮肤</label>
+        <label class="inline-check"><input type="checkbox" id="sidebarTransparent"> 侧边栏完全透明</label>
+      </div>
+    </div>
+    <div class="style-row">
+      <span class="style-label">输出对话</span>
+      <div class="seg" id="msg-style-seg">
+        <button type="button" data-style="transparent">完全透明</button>
+        <button type="button" data-style="dark-tint">浅黑底色</button>
+        <button type="button" data-style="glass">磨砂玻璃</button>
+        <button type="button" data-style="liquid">微凸液态玻璃</button>
+      </div>
+    </div>
+    <div class="style-row">
+      <span class="style-label">输入框</span>
+      <div class="seg" id="comp-style-seg">
+        <button type="button" data-style="transparent">完全透明</button>
+        <button type="button" data-style="dark-tint">浅黑底色</button>
+        <button type="button" data-style="glass">磨砂玻璃</button>
+        <button type="button" data-style="liquid">微凸液态玻璃</button>
+      </div>
+    </div>
+    <div class="buttons full">
+      <button id="host" type="button">联动启动 Grok Bot</button>
+      <button id="restart-host-btn" type="button" class="accent">重启 Grok Bot 并接入皮肤</button>
+      <button id="desktop" type="button">设为 Windows 桌面壁纸</button>
+    </div>
+    <p id="result" role="status" class="full"></p>
+  </section>
+
+  <details class="card advanced">
+    <summary>高级微调（壁纸大小 · 边界 · 透明度 · 快捷方式）</summary>
+    <div class="adv-grid">
+      <label>适配模式 <select id="fit"><option value="cover">全屏铺满（推荐）</option><option value="contain">完整显示</option></select></label>
+      <label>壁纸大小（缩放） <input type="range" id="zoom" min="0.6" max="2.2" step="0.05"><span class="val" id="v-zoom"></span></label>
+      <label>边界内缩 <input type="range" id="edgeInset" min="0" max="60"><span class="val" id="v-edgeInset"></span></label>
+      <label>水平位置 <input type="range" id="positionX" min="0" max="100"><span class="val" id="v-positionX"></span></label>
+      <label>垂直位置 <input type="range" id="positionY" min="0" max="100"><span class="val" id="v-positionY"></span></label>
+      <label>壁纸遮罩 <input type="range" id="scrim" min="0" max="75"><span class="val" id="v-scrim"></span></label>
+      <label>壁纸模糊 <input type="range" id="wallpaperBlurPx" min="0" max="24"><span class="val" id="v-wallpaperBlurPx"></span></label>
+      <label>壁纸透明度 <input type="range" id="wallpaperOpacity" min="20" max="100"><span class="val" id="v-wallpaperOpacity"></span></label>
+      <label>磨砂模糊度 <input type="range" id="blur" min="0" max="24"><span class="val" id="v-blur"></span></label>
+      <label>卡片底色浓度 <input type="range" id="opacity" min="10" max="95"><span class="val" id="v-opacity"></span></label>
+      <label>侧栏浓度 <input type="range" id="sidebarOpacity" min="0" max="95"><span class="val" id="v-sidebarOpacity"></span></label>
+    </div>
+    <div class="buttons full">
+      <button id="host-select" type="button">选择 Grok Bot.exe</button>
+      <span id="host-select-result" role="status"></span>
+      <button id="shortcut-install" type="button">配置 Grok Bot 联动快捷方式</button>
+      <button id="shortcut-restore" type="button" hidden>恢复原快捷方式</button>
+    </div>
+  </details>
+</div>
+
+<div id="tab-widget" hidden>
+  <section class="card">
+    <div class="sec-head"><h2>桌面与窗口挂件</h2></div>
+    <div class="adv-grid">
+      <label><input type="checkbox" id="follow"> 跟随 Grok Bot 窗口</label>
+      <label><input type="checkbox" id="top"> 桌面模式置顶</label>
+      <label><input type="checkbox" id="motion"> 呼吸与动态特效</label>
+      <label><input type="checkbox" id="sound"> 点击音效</label>
+      <label><input type="checkbox" id="launchAtLogin"> 随 Windows 启动挂件</label>
+      <label>挂件大小 <input type="range" id="size" min="140" max="300"></label>
+      <label>音量 <input type="range" id="volume" min="0" max="100"></label>
+    </div>
+    <div class="buttons full">
+      <button id="audition" type="button">试听音效</button>
+      <button id="left" type="button">停靠左下角</button>
+      <button id="right" type="button">停靠右下角</button>
+      <button id="official-usage" type="button">打开官方账户用量</button>
+    </div>
+    <p class="full">额度只从插件自己打开的 grok.com/dashboard 窗口读取，并请在该窗口登录后打开 Usage。用系统浏览器或 Grok Bot 登录不会同步到挂件。</p>
+    <div class="adv-grid">
+      <label><input type="checkbox" id="manualQuota"> 手动记录额度</label>
+      <label>当前周期 % <input type="number" id="quotaCurrent" min="0" max="100"></label>
+      <label>一周 % <input type="number" id="quotaWeek" min="0" max="100"></label>
+    </div>
+    <p class="full">快捷键：Ctrl+Alt+G 唤回挂件 · Ctrl+Alt+Shift+G 切换鼠标穿透</p>
+  </section>
+</div>
+</main><script src="settings.js"></script></body></html>

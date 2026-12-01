@@ -1,0 +1,95 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body,main{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+body{font:15px "Microsoft YaHei",sans-serif;user-select:none}
+main{position:relative;container-type:inline-size;--pet-size:250px}
+button{font:inherit;cursor:pointer;color:#713452}
+button:focus-visible{outline:2px solid #995784}
+#pet{position:absolute;bottom:0;right:0;width:var(--pet-size);padding:0;border:0;background:rgb(0 0 0/1%);line-height:0;touch-action:none;cursor:pointer}
+#pose{position:relative;display:block;transform-origin:bottom center;pointer-events:none;transition:transform 230ms cubic-bezier(.18,.78,.28,1)}
+#pose.pressed{transform:scale(1.038,.9);transition:none}
+#facing{position:relative;display:block;transform-origin:center bottom;transform:scaleX(1);transition:transform 130ms ease}
+.left #facing{transform:scaleX(-1)}
+#sprite,#expression{transform-origin:center bottom}
+#facing{animation:breathe 3.4s ease-in-out infinite}
+#pose.pressed #facing{animation-play-state:paused}
+#sprite{display:block;width:100%}
+#expression{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+#tools{position:absolute;right:calc(var(--pet-size) + 4px);bottom:calc(var(--pet-size) * .15);display:grid;gap:3px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(3px);transition:opacity 150ms ease,transform 150ms ease,visibility 0s linear 150ms}
+.left #tools{right:auto;left:calc(var(--pet-size) + 4px)}
+.tools-visible #tools{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);transition-delay:0s}
+#tools button,#bubble button{border:1px solid #d1aab6;background:#f7e6ed;border-radius:7px;padding:0;width:27px;height:25px}
+
+#bubble{position:absolute;inset:5% 1% auto;height:49%;border-radius:50%;border:2px solid #cf9d5b;box-shadow:0 0 0 1px #873f5a,inset 0 0 22px #fff8e6;background:linear-gradient(120deg,#fff0d9,#fff1ef 42%,#f0e6fc 70%,#deebff);text-align:center;color:#693a54;padding:clamp(12px,6cqw,64px) 12% 0}
+#bubble h1{margin:0 0 .3em;font-size:5.8cqw;color:#713753}
+#value{display:block;font-size:8.6cqw;line-height:1.14;color:#834894;background:linear-gradient(90deg,#5566b9,#ad4f96,#b75a68);background-clip:text;-webkit-text-fill-color:transparent}
+#sub{min-height:1.3em;margin:.55em 0 .6em;font-size:3.6cqw}
+#meter{height:8px;width:90%;margin:0 auto 5px;border-radius:5px;background:linear-gradient(90deg,#e6d1db,#d8daf6)}
+#meter i{display:none}
+nav{display:flex;align-items:center;justify-content:center;gap:9px;font-size:3.6cqw}
+.ornaments,#effects{position:absolute;inset:0;pointer-events:none}
+.ornaments img{position:absolute}
+.bow{width:23%;top:12%;left:6%;transform:translateY(-50%) rotate(-12deg);transition:transform 210ms cubic-bezier(.18,.78,.28,1)}
+.mini{width:37.20238%;top:14%;right:0;transform:translateY(-44%)}
+.dots{width:10%;top:51%;right:57%;transform:scaleX(-1)}
+.effect{position:absolute;color:#ff9fc6;font-size:28px;line-height:1;text-shadow:0 0 5px #aa477b;animation:float 1.2s ease-out both}
+.effect img{width:56px}
+@keyframes breathe{50%{scale:1.008 1.022}}
+@keyframes float{0%{opacity:.1;transform:translateY(6px) scale(.75)}22%{opacity:1}100%{opacity:0;transform:translate(var(--drift,14px),var(--rise,-35px)) scale(1.1)}}
+.reduce *{animation:none!important}
+
+#meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7654a7,#cf6296,#e6a87d)}
+
+
+
+.reduce #pose,.reduce #facing{transition:none}
+
+
+/* Compact and expanded geometry switch with the Electron viewport in one style pass. */
+main:not(.expanded) #bubble, main:not(.expanded) .ornaments{visibility:hidden;opacity:0;pointer-events:none;animation:none!important}
+.left #pet{left:0;right:auto}
+.left .dots{right:15%;transform:scaleX(1)}
+
+#refresh span{display:inline-block;transform-origin:center}
+#tools{z-index:3}
+#tools button{touch-action:manipulation}
+#effects{z-index:5}
+#bubble,.ornaments{animation:bubble-in 180ms cubic-bezier(.19,.75,.32,1) both;transform-origin:75% 89%}
+.left #bubble,.left .ornaments{transform-origin:24% 89%}
+.bubble-closing #bubble,.bubble-closing .ornaments{animation:bubble-out 170ms ease-in both;pointer-events:none}
+.pressing .bow{transform:translateY(-50%) rotate(-57deg);transition-duration:58ms}
+
+
+
+
+
+
+
+ [data-dock=right] .mini{right:var(--bleed)}
+ [data-dock=right] #bubble{right:calc(1% + var(--bleed))}
+ [data-dock=left] #bubble{left:calc(1% + var(--bleed))}
+ [data-dock=left] .bow{left:calc(6% + var(--bleed))}
+@keyframes bubble-in{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes bubble-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(5px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){#bubble,.ornaments,#facing,.effect{animation:none!important}}
+
+#toggle svg{width:16px;height:16px;vertical-align:middle}
+#toggle[aria-expanded=true] .eye-slash{display:none}
+
+.reduce #tools{transition:none}
+.effect img.bat{width:48px}
+
+#bubble #quota-settings{width:auto;height:auto;padding:2px 8px;margin:0 0 4px;font-size:11px}
+#quota-week{display:flex;align-items:center;gap:6px;justify-content:center;font-size:11px;margin:4px 0}
+.week-track{width:38%;height:5px;border-radius:5px;background:#dfd8ee;overflow:hidden}
+#week-fill{display:block;height:100%;background:linear-gradient(90deg,#5c66b7,#ac70be)}
+.dock-enter[data-dock=right] #facing{animation:enter-right 225ms ease-out both}
+.dock-enter[data-dock=left] #facing{animation:enter-left 225ms ease-out both}
+@keyframes enter-right{0%{translate:-10px -8px;scale:.99 .98}100%{translate:none;scale:1}}
+@keyframes enter-left{0%{translate:10px -8px;scale:.99 .98}100%{translate:none;scale:1}}
+
+#pet{z-index:2}
+#pet:active,.pressing #pet{cursor:grabbing}
+#tools button,#bubble button,#quota-settings{cursor:pointer}
+#bubble{cursor:pointer}
