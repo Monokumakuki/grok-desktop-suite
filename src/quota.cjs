@@ -21,8 +21,8 @@ function toRemaining(percentage, direction) {
   return null;
 }
 
-function result(remaining, used) {
-  return { remaining, used, sampledAt: Date.now() };
+function result(remaining, used, source = 'web-dashboard') {
+  return { remaining, used, sampledAt: Date.now(), source };
 }
 
 function parseWeekly(text) {
@@ -146,6 +146,7 @@ function attachSampler(win, onUpdate) {
 
 let lastReload = 0;
 let refreshTimer;
+let refreshDeadline = 0;
 function createQuotaSession(onUpdate, options = {}) {
   const show = options.show !== false;
   const win = new BrowserWindow({
@@ -160,7 +161,7 @@ function createQuotaSession(onUpdate, options = {}) {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: !show,
+      backgroundThrottling: false,
     },
   });
   attachSampler(win, onUpdate);
@@ -193,15 +194,24 @@ function createQuotaWindow(onUpdate) {
 
 function refreshQuotaProbe(onUpdate) {
   const win = startQuotaProbe(onUpdate);
+  onUpdate(null, { status: 'refreshing', message: '正在刷新额度…' });
+  refreshDeadline = Date.now() + 15000;
   if (refreshTimer) return;
-  const deadline = Date.now() + 15000;
   const refresh = () => {
     refreshTimer = null;
     if (win.isDestroyed()) return;
     const contents = win.webContents;
     if (contents.isLoadingMainFrame()) {
-      if (Date.now() >= deadline) {
-        onUpdate(null, { status: 'unavailable', message: '官网用量页面加载超时，请再试一次。' });
+      if (Date.now() >= refreshDeadline) {
+        const current = contents.getURL();
+        const pending = contents.navigationHistory.getActiveEntry()?.url || current;
+        if (!win.isVisible() && (!current || current === 'about:blank' || official(current)) &&
+            (!pending || pending === 'about:blank' || official(pending))) {
+          lastReload = Date.now();
+          win.loadURL(USAGE_URL).catch(() => {});
+        } else {
+          onUpdate(null, { status: 'unavailable', message: '官网用量页面加载超时，请再试一次。' });
+        }
         return;
       }
       refreshTimer = setTimeout(refresh, 500);

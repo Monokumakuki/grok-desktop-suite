@@ -6,6 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createQuotaWindow, startQuotaProbe, stopQuotaProbe, refreshQuotaProbe } = require('./quota.cjs');
+const {
+  mergeQuotaReadings,
+  probeLiveHostStep,
+  readGrokClientQuota,
+  readLocalStepState,
+  readTodayUsageStats,
+} = require('./grok-local-telemetry.cjs');
 const { HistoryStack, deepClone } = require('./history.cjs');
 const { Skin, resolveWallpaperMedia, checkWallpaperEngineRunning } = require('./skin.cjs');
 const { getActiveWallpaperEngineItem, listWorkshopWallpapers, locateWallpaperEngine } = require('./wallpaper-engine.cjs');
@@ -83,6 +90,11 @@ let widget;
 let panel;
 let quotaWindow;
 let accountQuota;
+let webQuota;
+let localUsage = null;
+let recentStep = null;
+let telemetryTimer;
+let lastTelemetryKey = '';
 let crashWindowStarted = 0;
 let rendererCrashes = 0;
 let quotaStatus = '';
@@ -333,6 +345,8 @@ function snapshot() {
     hostRect,
     info,
     accountQuota,
+    localUsage,
+    recentStep,
     quotaStatus,
     quotaMessage,
     skinStatus,
@@ -442,21 +456,76 @@ function logLife(stage, extra = '') {
   } catch {}
 }
 
-function applyOfficialQuota(value, meta = {}) {
-  if (value && Number.isFinite(value.remaining)) {
-    accountQuota = value;
+function syncBestQuota() {
+  const localQuota = readGrokClientQuota();
+  const best = mergeQuotaReadings(webQuota, localQuota);
+  if (best && Number.isFinite(best.remaining)) {
+    accountQuota = best;
     const old = settings.officialQuota;
-    if (!old || old.remaining !== value.remaining || value.sampledAt - old.sampledAt >= 60000) {
-      settings.officialQuota = { remaining: value.remaining, used: value.used, sampledAt: value.sampledAt };
+    if (
+      !old ||
+      old.remaining !== best.remaining ||
+      old.source !== best.source ||
+      best.sampledAt - (old.sampledAt || 0) >= 30000
+    ) {
+      settings.officialQuota = {
+        remaining: best.remaining,
+        used: best.used,
+        sampledAt: best.sampledAt,
+        planLabel: best.planLabel || '',
+        source: best.source || '',
+      };
       try { save(); } catch (error) { logLife('quota-cache-write-failed', error.code || 'error'); }
     }
+    if (quotaStatus !== 'refreshing') {
+      quotaStatus = 'ok';
+      quotaMessage = '';
+    }
+    return best;
+  }
+  return null;
+}
+
+function applyOfficialQuota(value, meta = {}) {
+  if (value && Number.isFinite(value.remaining)) {
+    webQuota = value;
+    syncBestQuota();
     quotaStatus = 'ok';
     quotaMessage = '';
-  } else if (meta.status) {
-    quotaStatus = meta.status;
-    quotaMessage = meta.message || '';
+  } else {
+    const best = syncBestQuota();
+    if (meta.status === 'refreshing') {
+      quotaStatus = 'refreshing';
+      quotaMessage = meta.message || '正在刷新额度…';
+    } else if (meta.status) {
+      if (best && best.source === 'grok-client') {
+        quotaStatus = 'ok';
+        quotaMessage = '';
+      } else {
+        quotaStatus = meta.status;
+        quotaMessage = meta.message || '';
+      }
+    }
   }
   publish();
+}
+
+async function refreshTelemetry({ includeCdp = false, forcePublish = false } = {}) {
+  try {
+    localUsage = readTodayUsageStats();
+    let step = readLocalStepState();
+    if (includeCdp) {
+      const liveStep = await probeLiveHostStep(runtimePort, 800);
+      if (liveStep) step = liveStep;
+    }
+    recentStep = step;
+    syncBestQuota();
+    const key = JSON.stringify([accountQuota, localUsage, recentStep, quotaStatus]);
+    if (forcePublish || key !== lastTelemetryKey) {
+      lastTelemetryKey = key;
+      publish();
+    }
+  } catch {}
 }
 
 function addWidget() {
@@ -844,6 +913,7 @@ function toggleFavorite(wallId = settings.wall) {
 function menu() {
   const isFav = Array.isArray(settings?.favorites) && settings.favorites.includes(settings.wall);
   return Menu.buildFromTemplate([
+    { label: '打开 Grok 官方用量', click: () => { quotaWindow = createQuotaWindow(applyOfficialQuota); } },
     { label: '壁纸与挂件设置', click: () => showPanel() },
     { label: '撤销上一步 (Ctrl+Z)', enabled: history.canUndo, click: () => performUndo() },
     { label: '重做 (Ctrl+Y)', enabled: history.canRedo, click: () => performRedo() },
@@ -1114,8 +1184,14 @@ else {
         remaining: settings.officialQuota.remaining,
         used: settings.officialQuota.used,
         sampledAt: settings.officialQuota.sampledAt,
+        planLabel: settings.officialQuota.planLabel || '',
+        source: settings.officialQuota.source || '',
       };
     }
+    void refreshTelemetry({ includeCdp: true, forcePublish: true });
+    telemetryTimer = setInterval(() => {
+      void refreshTelemetry({ includeCdp: Boolean(widget && (!compact || skin?.lastDetail?.connected)) });
+    }, 4500);
     startQuotaProbe(applyOfficialQuota);
     addWidget();
     if (mode === 'skin') showPanel();
@@ -1137,6 +1213,7 @@ else {
     globalShortcut.unregisterAll();
     clearInterval(cursorTimer);
     clearInterval(hitTimer);
+    clearInterval(telemetryTimer);
     if (helper) helper.stdin.end('\n');
     stopCursorHook();
     try { stopQuotaProbe(); } catch {}
@@ -1199,10 +1276,12 @@ ipcMain.handle('grok-suite', async (event, action, data) => {
   }
   if (action === 'refresh-quota' && sender === widget?.webContents) {
     refreshQuotaProbe(applyOfficialQuota);
-    return;
+    await refreshTelemetry({ includeCdp: true, forcePublish: true });
+    return { ok: true, accountQuota, localUsage, recentStep, quotaStatus, quotaMessage };
   }
   if (action === 'refresh' && sender === widget?.webContents) {
     refreshQuotaProbe(applyOfficialQuota);
+    await refreshTelemetry({ includeCdp: true, forcePublish: true });
     skin?.start();
     publish();
     return snapshot();

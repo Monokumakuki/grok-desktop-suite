@@ -272,3 +272,99 @@ test('HistoryStack records distinct edits, coalesces rapid sliders, and supports
   h.record(cur, { ...cur, wall: 'Character-Atlas.png' });
   assert.equal(h.canRedo, false);
 });
+
+test('grok-local-telemetry reads quota, today usage, recent step, and merges sources cleanly', () => {
+  const {
+    decodeBase32Key,
+    mergeQuotaReadings,
+    readGrokClientQuota,
+    readLocalStepState,
+    readTodayUsageStats,
+  } = require('../src/grok-local-telemetry.cjs');
+
+  function encodeBase32(str) {
+    const alpha = 'abcdefghijklmnopqrstuvwxyz234567';
+    let bits = 0;
+    let val = 0;
+    let out = '';
+    for (const byte of Buffer.from(str, 'utf8')) {
+      val = (val << 8) | byte;
+      bits += 8;
+      while (bits >= 5) {
+        bits -= 5;
+        out += alpha[(val >> bits) & 31];
+      }
+    }
+    if (bits > 0) out += alpha[(val << (5 - bits)) & 31];
+    return out;
+  }
+
+  const keyName = 'sand.client.slice.client-meta.account-slot';
+  assert.equal(decodeBase32Key(encodeBase32(keyName) + '.blob'), keyName);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-telemetry-'));
+  try {
+    const account = 'grok|user_TEST';
+    const prefix = `sand.client.slice.account.${encodeURIComponent(account)}.`;
+    const writeBlob = (sliceKey, obj) => {
+      fs.writeFileSync(path.join(tmpDir, encodeBase32(sliceKey) + '.blob'), JSON.stringify({ schemaVersion: 1, value: obj }));
+    };
+
+    const nowMs = new Date(2026, 11, 2, 11, 0, 0).getTime();
+    const todayTs1 = new Date(2026, 11, 2, 9, 15, 0).getTime();
+    const todayTs2 = new Date(2026, 11, 2, 9, 16, 0).getTime();
+    const yesterdayTs = new Date(2026, 11, 1, 22, 0, 0).getTime();
+
+    writeBlob(keyName, account);
+    writeBlob(`${prefix}weekly-usage.cache`, {
+      kind: 'present',
+      reading: {
+        readAtMs: nowMs - 5000,
+        usage: { percentUsed: 6.5872, unifiedPlanName: 'Premium', grokPlanLabel: 'Grok Bot Plan' },
+      },
+    });
+    writeBlob(`${prefix}selection.last-agent`, { agentId: 'bot-1' });
+    writeBlob(`${prefix}roster.last-roster`, {
+      rows: [
+        {
+          id: 'bot-1',
+          name: 'AGENT_PROJECT',
+          updatedAt: todayTs2,
+          awaitingUserResponse: false,
+          lastEntry: { kind: 'text', text: '**完成** 第一阶段验收' },
+        },
+      ],
+    });
+    writeBlob(`${prefix}transcript.replicas.bot-1`, {
+      entries: [
+        { kind: 'message', role: 'user', content: '昨天的问题', timestampMs: yesterdayTs },
+        { kind: 'message', role: 'user', content: '今天第一问', timestampMs: todayTs1 },
+        { kind: 'user-attachment', timestampMs: todayTs1 },
+        { kind: 'send-message', message: { type: 'text', content: '今天第一答' }, timestampMs: todayTs2 },
+      ],
+    });
+
+    const quota = readGrokClientQuota(tmpDir);
+    assert.equal(quota?.remaining, 93.4);
+    assert.equal(quota?.used, 6.6);
+    assert.equal(quota?.planLabel, 'Premium');
+    assert.equal(quota?.source, 'grok-client');
+
+    const usage = readTodayUsageStats(tmpDir, nowMs);
+    assert.equal(usage?.totalMessages, 2);
+    assert.equal(usage?.userMessages, 1);
+    assert.equal(usage?.assistantMessages, 1);
+    assert.equal(usage?.activeSessions, 1);
+
+    const step = readLocalStepState(tmpDir);
+    assert.equal(step?.agentName, 'AGENT_PROJECT');
+    assert.equal(step?.headline, '最近完成');
+    assert.ok(step?.detail.includes('第一阶段验收'));
+
+    // Prefer native 0.1% grok-client reading over integer web scrape within 90s
+    const merged = mergeQuotaReadings({ remaining: 94, used: 6, sampledAt: nowMs - 2000, source: 'web-dashboard' }, quota);
+    assert.equal(merged?.remaining, 93.4);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

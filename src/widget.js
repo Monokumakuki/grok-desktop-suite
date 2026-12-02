@@ -2,26 +2,56 @@ const api = window.grokSuite;
 const by = id => document.getElementById(id);
 const easterEggs = ['眨眼','得意','鼓脸','惊讶','闭眼笑','委屈',null,'害羞抿笑','挑眉质疑','召唤X斧','傲娇忍笑','闭眼偷笑','眯眼坏笑','挑眉挑衅'];
 const effects = ['X斧头','X斧光','Q版小蝙蝠','金色闪光'];
-const dialogues = [
-  "本小姐替你盯着。", "再写一点？我等你。", "斧头有点重，秘密更重。", "嗯，接着说。",
-  "我只是刚好在这里。", "不着急，先喝口水。", "你刚刚是不是抄了我的思路？", "再盯下去，皇冠都要戴歪了。",
-  "有进展就叫我。", "这段挺像样。", "先试试看，说不定行。", "我听着呢。",
-  "回答完记得伸个懒腰。", "你把问题拆开，我把斧头放下。", "谁说蝙蝠只在夜里工作？", "要我看一眼吗？",
-  "这事儿可以再想想。", "今晚允许你早点睡。", "我看起来很严肃吗？", "好，轮到下一步。",
-  "没关系，再来一遍。", "别熬得比我还晚。", "偶尔也要让脑子歇会儿。", "好奇是好事。",
-  "我有一个更省力的点子。", "不用急着给答案。", "皇冠很轻，是你在紧张。", "你这儿少了一句解释。",
-  "我把位置让给你。", "再喝一口水。", "我在这儿，没走。", "你继续，我先眨个眼。",
-  "这步算过了。", "想好再动手。", "换个角度看看。", "我在数你改了几遍。",
-  "斧头只拿来撑场面。", "这个问题有点意思。", "先存一下再试。", "刚才那个主意可以留着。",
-  "我可没在打瞌睡。", "你也可以休息五分钟。", "哦？原来如此。", "这句说得明白。",
-  "让我猜猜，你又在改细节。", "我最喜欢你认真说重点。", "小蝙蝠今天请假了。", "差一点点就能收工了。",
-  "别忘了看结果。", "有空把桌面整理一下。", "不用替我扶皇冠。", "好像还有一种解法。",
-  "我同意一半。", "把这次的想法记下来。", "不清楚就再检查一遍。", "别把计划写得比斧头还沉。",
-  "刚才那下算给你加油。", "我想看你下一版。", "你说慢一点，我跟得上。", "留点时间给自己。",
-  "试成了就告诉我。", "这页看完就休息？", "我陪你把最后一步做完。", "辛苦了，今天到这也可以。"
+const linkedDialogues = [
+  ['已找到篇', '已找到篇'],
+  ['来一斧头要不要', '来一斧头要不要'],
+  ['我去 X 上看看谁先急了。', '我去X上看看谁先急了'],
+  ['别催，脑子正在加载。', '别催脑子正在加载'],
+  ['你问一条，我查了十二条。夸我。', '你问一条我查了十二条'],
+  ['你继续说，小蝙蝠都来围观了。', '小蝙蝠都来围观了'],
 ];
+const dialogues = [
+  ...linkedDialogues.map(([line]) => line),
+  "本小姐替你盯着。",
+  "你刚刚是不是抄了我的思路？",
+  "斧头只拿来撑场面。",
+  "谁说蝙蝠只在夜里工作？",
+];
+function randomDialogue(previous) {
+  const pick = Math.floor(Math.random() * (dialogues.length - 1));
+  return pick >= previous ? pick + 1 : pick;
+}
 const asset = (folder, id, names) => '../assets/' + folder + '/' + String(id + 1).padStart(2,'0') + '-' + names[id] + '.png';
-let state, page = 0, dialogue = 0, last = -Infinity, lastRare = -Infinity, faceTimeout, press, dragged, audio;
+const dialogueFiles = linkedDialogues.map(([, file]) => file);
+const sprite = by('sprite');
+const idleSprite = sprite.getAttribute('src');
+const dialogueImages = linkedDialogues.map((_, i) => {
+  const image = new Image();
+  image.src = asset('碎碎念联动', i, dialogueFiles);
+  return image;
+});
+let activeDialogueImage = null;
+
+function syncDialogueSprite() {
+  const image = page === 1 && !state.compact && !state.bubbleClosing ? dialogueImages[dialogue] : null;
+  if (activeDialogueImage === (image || null)) return;
+  activeDialogueImage = image || null;
+  if (!image) {
+    sprite.setAttribute('src', idleSprite);
+    return;
+  }
+  clearTimeout(faceTimeout);
+  face(null);
+  const show = () => {
+    if (activeDialogueImage === image && image.naturalWidth) sprite.src = image.src;
+  };
+  if (image.complete && image.naturalWidth) show();
+  else {
+    sprite.setAttribute('src', idleSprite);
+    if (!image.complete) image.addEventListener('load', show, { once: true });
+  }
+}
+let state, page = 0, dialogue = Math.floor(Math.random() * dialogues.length), last = -Infinity, lastRare = -Infinity, faceTimeout, press, dragged, audio;
 let previousDock,dockEffect;
 let lastActivity=performance.now();
 let lastIdleCheck=lastActivity;
@@ -48,6 +78,7 @@ function face(index) {
   else art.addEventListener('load',show,{once:true});
 }
 function temporary(index, ms) {
+  if (activeDialogueImage) return;
   clearTimeout(faceTimeout);
   face(index);
   faceTimeout = setTimeout(() => face(null), ms);
@@ -98,6 +129,17 @@ function sound(release = false) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
   else setTimeout(run, 0);
 }
+function formatAge(sampledAt) {
+  const ts = Number(sampledAt);
+  if (!ts) return '';
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 1) return '刚刚';
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}小时前`;
+  return `${Math.floor(diffHr / 24)}天前`;
+}
+
 function draw(value) {
   state = value;
   const stage=by('stage');
@@ -117,20 +159,51 @@ function draw(value) {
   by('stage').classList.toggle('left',value.side==='left');
   by('stage').classList.toggle('reduce', !value.settings.motion);
   const live=value.accountQuota;
-  const cached=live && (value.quotaStatus!=='ok' || Date.now()-live.sampledAt>120000);
-  const quotaLabel=live ? (cached?'官网缓存 · 每周剩余':'官方账户 · 每周剩余') : '';
   const primary=live ? Math.round(live.remaining*10)/10 : value.settings.quotaCurrent;
-  const quotaHint=live ? (cached && value.quotaMessage ? quotaLabel+' · '+value.quotaMessage : quotaLabel) : (value.quotaMessage || (value.settings.manualQuota ? '当前周期剩余 · 手动记录' : '请在插件内的官方用量窗口登录并打开 Usage（系统浏览器或 Grok Bot 的登录不会同步）'));
+  let quotaSub = '';
+  if (value.quotaStatus === 'refreshing') {
+    quotaSub = '正在刷新额度…';
+  } else if (live) {
+    const srcLabel = live.source === 'grok-client'
+      ? (live.planLabel ? `Grok Bot · ${live.planLabel}` : 'Grok Bot 同步')
+      : '官网已同步';
+    const age = formatAge(live.sampledAt);
+    quotaSub = age ? `${srcLabel} · ${age}` : srcLabel;
+  } else if (!value.settings.manualQuota && value.quotaMessage) {
+    quotaSub = value.quotaStatus === 'login' ? '未同步，点 ⚙ 打开官方用量登录' : value.quotaMessage;
+  }
+  const usage = value.localUsage;
+  const usageValue = usage ? `${usage.totalMessages}条` : '—';
+  const usageSub = usage
+    ? (usage.totalMessages > 0
+      ? `发 ${usage.userMessages} · 回 ${usage.assistantMessages} · ${usage.activeSessions}个会话`
+      : '今日暂无本地对话记录')
+    : '暂无可验证的用量数据';
+  const step = value.recentStep;
+  const stepValue = step?.headline || '—';
+  const stepSub = step
+    ? `${step.agentName ? step.agentName + ' · ' : ''}${step.detail || '已同步'}`
+    : (value.info.available ? '已检测到 Grok Bot · 步骤状态未知' : '等待 Grok Bot');
   const data = [
-    ['Grok 额度',live || value.settings.manualQuota ? primary+'%' : '—',quotaHint],
+    ['Grok 额度',live || value.settings.manualQuota ? primary+'%' : '—', quotaSub],
     ['Grok 碎碎念',dialogues[dialogue],'点击角色换一句'],
-    ['今日用量 · 本机','—','暂无可验证的用量数据'],
-    ['最近一步','—',value.info.available ? '已检测到 Grok Bot · 步骤状态未知' : '等待 Grok Bot']
+    ['今日用量 · 本机', usageValue, usageSub],
+    ['最近一步', stepValue, stepSub]
   ][page];
   ['title','value','sub'].forEach((id, i) => by(id).textContent = data[i]);
+  syncDialogueSprite();
+  by('bubble').dataset.page = page;
+  const hasQuota = page === 0 && !!(live || value.settings.manualQuota);
+  by('bubble').classList.toggle('quota-page', page === 0);
+  by('bubble').classList.toggle('quota-reading', hasQuota);
+  if (hasQuota) {
+    const unit = document.createElement('span');
+    unit.className = 'quota-unit';
+    unit.textContent = '%';
+    by('value').replaceChildren(String(primary), unit);
+  }
   by('meter').hidden = page !== 0;
-  by('quota-settings').hidden=page!==0;
-  by('quota-settings').textContent=live && value.quotaStatus==='ok' ? '刷新官方用量' : '打开官方用量';
+  by('sub').hidden = page === 0 && !quotaSub;
   const week=by('quota-week');
   week.hidden=page!==0 || !!live || !value.settings.manualQuota;
   by('week-value').textContent=value.settings.quotaWeek+'%';
@@ -140,10 +213,13 @@ function draw(value) {
   bar.style.width = primary+'%';
   by('page').textContent = (page + 1) + ' / 4';
 }
-function setPage(delta) { page = (page + delta + 4) % 4; if (state) draw(state); }
+function setPage(delta) {
+  page = (page + delta + 4) % 4;
+  if (page === 1) dialogue = randomDialogue(dialogue);
+  if (state) draw(state);
+}
 by('prev').onclick = () => setPage(-1);
 by('next').onclick = () => setPage(1);
-by('quota-settings').onclick=()=>state?.accountQuota && state.quotaStatus==='ok' ? requestQuotaRefresh() : api.call('official-usage');
 by('settings').onclick = () => api.call('open');
 by('toggle').onclick = () => api.call('bubble', !state?.compact);
 const pet = by('pet');
@@ -264,7 +340,7 @@ function activatePet() {
   lastActivate = now;
   requestQuotaRefresh();
   if (state.compact || state.bubbleClosing) api.call('bubble',false);
-  else if (page===1 && now-last>=125) { dialogue=(dialogue+1)%dialogues.length; draw(state); }
+  else if (page===1 && now-last>=125) { dialogue=randomDialogue(dialogue); draw(state); }
   interaction();
 }
 pet.onclick = () => { if (!dragged) activatePet(); };

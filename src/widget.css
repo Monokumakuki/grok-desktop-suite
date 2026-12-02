@@ -31,7 +31,7 @@ nav{display:flex;align-items:center;justify-content:center;gap:9px;font-size:3.6
 .ornaments,#effects{position:absolute;inset:0;pointer-events:none}
 .ornaments img{position:absolute}
 .bow{width:23%;top:12%;left:6%;transform:translateY(-50%) rotate(-12deg);transition:transform 210ms cubic-bezier(.18,.78,.28,1)}
-.mini{width:37.20238%;top:14%;right:0;transform:translateY(-44%)}
+.mini{width:29%;top:13%;right:0;transform:translateY(-54%)}
 .dots{width:10%;top:51%;right:57%;transform:scaleX(-1)}
 .effect{position:absolute;color:#ff9fc6;font-size:28px;line-height:1;text-shadow:0 0 5px #aa477b;animation:float 1.2s ease-out both}
 .effect img{width:56px}
@@ -80,7 +80,6 @@ main:not(.expanded) #bubble, main:not(.expanded) .ornaments{visibility:hidden;op
 .reduce #tools{transition:none}
 .effect img.bat{width:48px}
 
-#bubble #quota-settings{width:auto;height:auto;padding:2px 8px;margin:0 0 4px;font-size:11px}
 #quota-week{display:flex;align-items:center;gap:6px;justify-content:center;font-size:11px;margin:4px 0}
 .week-track{width:38%;height:5px;border-radius:5px;background:#dfd8ee;overflow:hidden}
 #week-fill{display:block;height:100%;background:linear-gradient(90deg,#5c66b7,#ac70be)}
@@ -91,5 +90,43 @@ main:not(.expanded) #bubble, main:not(.expanded) .ornaments{visibility:hidden;op
 
 #pet{z-index:2}
 #pet:active,.pressing #pet{cursor:grabbing}
-#tools button,#bubble button,#quota-settings{cursor:pointer}
+#tools button,#bubble button{cursor:pointer}
 #bubble{cursor:pointer}
+
+/* Keep the quota hierarchy and sweep local to the first bubble page. */
+#bubble{display:flex;flex-direction:column;justify-content:center;gap:clamp(3px,1.5cqw,10px);padding:0 15%}
+#bubble nav{flex:none}
+#bubble.quota-page h1{margin-bottom:.08em}
+.quota-page #value{font-size:clamp(26px,13.5cqw,84px);line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+.quota-unit{font-size:.49em;margin-inline-start:.1em}
+.quota-page #sub{margin:.22em 0 .35em}
+.quota-reading #value{
+  background-image:linear-gradient(110deg,transparent 39%,#f8d9a9 48%,#fff3da 50%,transparent 57%),linear-gradient(90deg,#4c56a0,#853974 54%,#963b57);
+  background-size:250% 100%,100% 100%;
+  background-position:100% 0,0 0;
+  animation:quota-number-sweep 4.8s ease-in-out infinite;
+}
+#meter{height:clamp(7px,2.25cqw,13px);overflow:hidden}
+#meter i{position:relative;overflow:hidden;transition:width 300ms ease-out}
+.quota-reading #meter i::after{
+  content:"";position:absolute;inset:0;width:40%;
+  background:linear-gradient(105deg,transparent,#fff4ddbb,transparent);
+  animation:quota-meter-sweep 4.8s ease-in-out infinite;
+}
+@keyframes quota-number-sweep{0%,62%{background-position:100% 0,0 0}90%,100%{background-position:0 0,0 0}}
+@keyframes quota-meter-sweep{0%,62%{transform:translateX(-110%)}90%,100%{transform:translateX(260%)}}
+.reduce #meter i{transition:none}
+.reduce .quota-reading #meter i::after{animation:none;display:none}
+@media(prefers-reduced-motion:reduce){
+  .quota-reading #value,.quota-reading #meter i::after{animation:none}
+  #meter i{transition:none}
+  .quota-reading #meter i::after{display:none}
+}
+
+#bubble #sub{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quota-page #sub{font-size:clamp(10px,3cqw,12px);opacity:.88}
+#bubble #meter{margin:0 auto}
+#bubble[data-page="1"] #value{font-size:clamp(16px,6.8cqw,38px);line-height:1.2;text-wrap:balance}
+#bubble[data-page="2"] #value{font-size:clamp(24px,11cqw,66px);line-height:1}
+#bubble[data-page="3"] #value{font-size:clamp(20px,9.2cqw,48px);line-height:1.05}
+#sprite{aspect-ratio:1419 / 1109;object-fit:contain;object-position:bottom}
