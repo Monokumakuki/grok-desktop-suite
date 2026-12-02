@@ -113,8 +113,8 @@ function attachSampler(win, onUpdate) {
       reading = false;
     }
   }
-  const tick = setInterval(sample, 4000);
-  const timers = [800, 2000, 4500, 8000].map(ms => setTimeout(sample, ms));
+  const tick = setInterval(sample, 3000);
+  const timers = [150, 450, 1000, 2200, 4500].map(ms => setTimeout(sample, ms));
   const stop = () => {
     clearInterval(tick);
     for (const timer of timers) clearTimeout(timer);
@@ -123,7 +123,7 @@ function attachSampler(win, onUpdate) {
   for (const eventName of ['did-finish-load', 'did-navigate', 'did-navigate-in-page', 'did-stop-loading']) {
     win.webContents.on(eventName, () => {
       if (eventName === 'did-navigate') tabClicks = 0;
-      setTimeout(sample, 400);
+      setTimeout(sample, 120);
     });
   }
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -220,7 +220,7 @@ function refreshQuotaProbe(onUpdate) {
     const url = contents.getURL();
     if (official(url)) {
       lastReload = Date.now();
-      contents.reloadIgnoringCache();
+      contents.reload();
     } else if (!url || url === 'about:blank' || url.startsWith('chrome-error:')) {
       lastReload = Date.now();
       win.loadURL(USAGE_URL).catch(() => {});
@@ -228,7 +228,7 @@ function refreshQuotaProbe(onUpdate) {
       onUpdate(null, { status: 'login', message: '请在插件内的官方用量窗口完成登录，再刷新额度。' });
     }
   };
-  const delay = Math.max(0, 4000 - (Date.now() - lastReload));
+  const delay = Math.max(0, 1000 - (Date.now() - lastReload));
   if (delay) refreshTimer = setTimeout(refresh, delay);
   else refresh();
 }

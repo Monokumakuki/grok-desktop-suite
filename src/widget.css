@@ -98,7 +98,7 @@ main:not(.expanded) #bubble, main:not(.expanded) .ornaments{visibility:hidden;op
 #bubble nav{flex:none}
 #bubble.quota-page h1{margin-bottom:.08em}
 .quota-page #value{font-size:clamp(26px,13.5cqw,84px);line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
-.quota-unit{font-size:.49em;margin-inline-start:.1em}
+.quota-unit,.token-unit{font-size:.49em;margin-inline-start:.12em}
 .quota-page #sub{margin:.22em 0 .35em}
 .quota-reading #value{
   background-image:linear-gradient(110deg,transparent 39%,#f8d9a9 48%,#fff3da 50%,transparent 57%),linear-gradient(90deg,#4c56a0,#853974 54%,#963b57);
@@ -124,9 +124,9 @@ main:not(.expanded) #bubble, main:not(.expanded) .ornaments{visibility:hidden;op
 }
 
 #bubble #sub{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.quota-page #sub{font-size:clamp(10px,3cqw,12px);opacity:.88}
+.quota-page #sub,#bubble[data-page="3"] #sub{font-size:clamp(10px,3cqw,12px);opacity:.88}
 #bubble #meter{margin:0 auto}
 #bubble[data-page="1"] #value{font-size:clamp(16px,6.8cqw,38px);line-height:1.2;text-wrap:balance}
 #bubble[data-page="2"] #value{font-size:clamp(24px,11cqw,66px);line-height:1}
-#bubble[data-page="3"] #value{font-size:clamp(20px,9.2cqw,48px);line-height:1.05}
+#bubble[data-page="3"] #value{font-size:clamp(22px,10.5cqw,58px);line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums}
 #sprite{aspect-ratio:1419 / 1109;object-fit:contain;object-position:bottom}

@@ -140,6 +140,28 @@ function formatAge(sampledAt) {
   return `${Math.floor(diffHr / 24)}天前`;
 }
 
+function formatResetCountdown(nextResetMs) {
+  const ts = Number(nextResetMs);
+  if (!ts) return '';
+  const diff = ts - Date.now();
+  if (diff <= 0) return '即将重置';
+  const totalHours = Math.floor(diff / 3600000);
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return `距重置还有 ${days}天${hours}时`;
+  if (hours > 0) return `距重置还有 ${hours}时`;
+  const mins = Math.max(1, Math.floor(diff / 60000));
+  return `距重置还有 ${mins}分`;
+}
+
+function formatTokenParts(tokens) {
+  const n = Math.max(0, Number(tokens) || 0);
+  if (n >= 10000) {
+    return { num: `${(n / 10000).toFixed(1)}万`, unit: 'tokens' };
+  }
+  return { num: n.toLocaleString('en-US'), unit: 'tokens' };
+}
+
 function draw(value) {
   state = value;
   const stage=by('stage');
@@ -160,15 +182,20 @@ function draw(value) {
   by('stage').classList.toggle('reduce', !value.settings.motion);
   const live=value.accountQuota;
   const primary=live ? Math.round(live.remaining*10)/10 : value.settings.quotaCurrent;
+  const resetText = formatResetCountdown(live?.nextResetMs);
   let quotaSub = '';
   if (value.quotaStatus === 'refreshing') {
-    quotaSub = '正在刷新额度…';
+    quotaSub = resetText ? `正在刷新… · ${resetText}` : '正在刷新额度…';
   } else if (live) {
-    const srcLabel = live.source === 'grok-client'
-      ? (live.planLabel ? `Grok Bot · ${live.planLabel}` : 'Grok Bot 同步')
-      : '官网已同步';
-    const age = formatAge(live.sampledAt);
-    quotaSub = age ? `${srcLabel} · ${age}` : srcLabel;
+    if (resetText) {
+      quotaSub = resetText;
+    } else {
+      const srcLabel = live.source === 'grok-client'
+        ? (live.planLabel ? `Grok Bot · ${live.planLabel}` : 'Grok Bot 同步')
+        : '官网已同步';
+      const age = formatAge(live.sampledAt);
+      quotaSub = age ? `${srcLabel} · ${age}` : srcLabel;
+    }
   } else if (!value.settings.manualQuota && value.quotaMessage) {
     quotaSub = value.quotaStatus === 'login' ? '未同步，点 ⚙ 打开官方用量登录' : value.quotaMessage;
   }
@@ -179,16 +206,17 @@ function draw(value) {
       ? `发 ${usage.userMessages} · 回 ${usage.assistantMessages} · ${usage.activeSessions}个会话`
       : '今日暂无本地对话记录')
     : '暂无可验证的用量数据';
-  const step = value.recentStep;
-  const stepValue = step?.headline || '—';
-  const stepSub = step
-    ? `${step.agentName ? step.agentName + ' · ' : ''}${step.detail || '已同步'}`
-    : (value.info.available ? '已检测到 Grok Bot · 步骤状态未知' : '等待 Grok Bot');
+  const tokParts = usage ? formatTokenParts(usage.estimatedTokens) : null;
+  const tokSub = usage
+    ? (usage.totalMessages > 0
+      ? `本机对话估算 · ${usage.totalMessages}条 · ${usage.activeSessions}会话`
+      : '今日暂无本地对话记录')
+    : '暂无可验证的用量数据';
   const data = [
     ['Grok 额度',live || value.settings.manualQuota ? primary+'%' : '—', quotaSub],
-    ['Grok 碎碎念',dialogues[dialogue],'点击角色换一句'],
-    ['今日用量 · 本机', usageValue, usageSub],
-    ['最近一步', stepValue, stepSub]
+    ['Grok 碎碎念',dialogues[dialogue],'点气泡换一句 · 点挂件回额度'],
+    ['今日对话 · 本机', usageValue, usageSub],
+    ['TODAY · 今日用量', tokParts ? `${tokParts.num} ${tokParts.unit}` : '—', tokSub]
   ][page];
   ['title','value','sub'].forEach((id, i) => by(id).textContent = data[i]);
   syncDialogueSprite();
@@ -201,6 +229,11 @@ function draw(value) {
     unit.className = 'quota-unit';
     unit.textContent = '%';
     by('value').replaceChildren(String(primary), unit);
+  } else if (page === 3 && tokParts) {
+    const unit = document.createElement('span');
+    unit.className = 'token-unit';
+    unit.textContent = tokParts.unit;
+    by('value').replaceChildren(tokParts.num, unit);
   }
   by('meter').hidden = page !== 0;
   by('sub').hidden = page === 0 && !quotaSub;
@@ -220,6 +253,23 @@ function setPage(delta) {
 }
 by('prev').onclick = () => setPage(-1);
 by('next').onclick = () => setPage(1);
+by('bubble').onclick = event => {
+  if (!state || state.compact || state.bubbleClosing) return;
+  if (event.target.closest('button, a, input, nav')) return;
+  const now = performance.now();
+  if (page === 0) {
+    page = 1;
+    dialogue = randomDialogue(dialogue);
+    draw(state);
+    sound(true);
+    interaction();
+  } else if (page === 1 && now - last >= 125) {
+    dialogue = randomDialogue(dialogue);
+    draw(state);
+    sound(true);
+    interaction();
+  }
+};
 by('settings').onclick = () => api.call('open');
 by('toggle').onclick = () => api.call('bubble', !state?.compact);
 const pet = by('pet');
@@ -339,8 +389,14 @@ function activatePet() {
   if (now - lastActivate < 180) return;
   lastActivate = now;
   requestQuotaRefresh();
-  if (state.compact || state.bubbleClosing) api.call('bubble',false);
-  else if (page===1 && now-last>=125) { dialogue=randomDialogue(dialogue); draw(state); }
+  if (state.compact || state.bubbleClosing) {
+    page = 0;
+    draw(state);
+    api.call('bubble', false);
+  } else if (page !== 0) {
+    page = 0;
+    draw(state);
+  }
   interaction();
 }
 pet.onclick = () => { if (!dragged) activatePet(); };
@@ -352,7 +408,10 @@ function requestQuotaRefresh() {
     for (const animation of icon.getAnimations()) animation.cancel();
     icon.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:430,easing:'ease-out'});
   }
-  return api.call('refresh-quota');
+  return api.call('refresh-quota').then(res => {
+    if (res?.state) draw(res.state);
+    return res;
+  });
 }
 by('refresh').onclick=requestQuotaRefresh;
 setInterval(()=>{

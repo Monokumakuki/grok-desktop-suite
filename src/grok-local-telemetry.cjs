@@ -108,6 +108,17 @@ function readGrokClientQuota(persistDir = getDefaultGrokPersistenceDir()) {
   };
 }
 
+function estimateTokens(text) {
+  if (!text) return 0;
+  const s = String(text);
+  let cjk = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af)) cjk++;
+  }
+  return Math.round(cjk * 1.45 + (s.length - cjk) / 3.6);
+}
+
 function readTodayUsageStats(persistDir = getDefaultGrokPersistenceDir(), nowMs = Date.now()) {
   const rows = indexPersistenceDir(persistDir);
   if (!rows.length) return null;
@@ -125,6 +136,7 @@ function readTodayUsageStats(persistDir = getDefaultGrokPersistenceDir(), nowMs 
   let assistantMessages = 0;
   let activeSessions = 0;
   let charCount = 0;
+  let estimatedTokens = 0;
   let lastMessageAt = 0;
 
   for (const row of transcriptRows) {
@@ -138,16 +150,20 @@ function readTodayUsageStats(persistDir = getDefaultGrokPersistenceDir(), nowMs 
       if (!Number.isFinite(ts) || ts < startOfDayMs || ts > nowMs + 60000) continue;
 
       if (entry.kind === 'message' && entry.role === 'user') {
+        const text = String(entry.content || '');
         userMessages += 1;
-        charCount += String(entry.content || '').length;
+        charCount += text.length;
+        estimatedTokens += estimateTokens(text);
         sessionHit = true;
         if (ts > lastMessageAt) lastMessageAt = ts;
       } else if (
         (entry.kind === 'send-message' && ['text', 'cursor-agent'].includes(entry.message?.type)) ||
         (entry.kind === 'message' && entry.role === 'assistant')
       ) {
+        const text = String(entry.message?.content || entry.content || '');
         assistantMessages += 1;
-        charCount += String(entry.message?.content || entry.content || '').length;
+        charCount += text.length;
+        estimatedTokens += estimateTokens(text);
         sessionHit = true;
         if (ts > lastMessageAt) lastMessageAt = ts;
       }
@@ -161,6 +177,7 @@ function readTodayUsageStats(persistDir = getDefaultGrokPersistenceDir(), nowMs 
     assistantMessages,
     activeSessions,
     charCount,
+    estimatedTokens,
     lastMessageAt,
     sampledAt: nowMs,
   };
@@ -328,13 +345,24 @@ function mergeQuotaReadings(webQuota, localQuota) {
   const webTs = Number(webQuota.sampledAt) || 0;
   const localTs = Number(localQuota.sampledAt) || 0;
   // Prefer Grok Bot's native 0.1% reading whenever it is fresher or within 90s of the web scrape
-  if (localTs >= webTs - 90000) return localQuota;
-  return { ...webQuota, source: webQuota.source || 'web-dashboard' };
+  if (localTs >= webTs - 90000) {
+    return {
+      ...localQuota,
+      nextResetMs: localQuota.nextResetMs || webQuota.nextResetMs || null,
+    };
+  }
+  return {
+    ...webQuota,
+    nextResetMs: webQuota.nextResetMs || localQuota.nextResetMs || null,
+    planLabel: webQuota.planLabel || localQuota.planLabel || '',
+    source: webQuota.source || 'web-dashboard',
+  };
 }
 
 module.exports = {
   cleanPreviewText,
   decodeBase32Key,
+  estimateTokens,
   getDefaultGrokPersistenceDir,
   mergeQuotaReadings,
   probeLiveHostStep,

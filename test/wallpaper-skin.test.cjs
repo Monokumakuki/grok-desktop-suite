@@ -344,6 +344,9 @@ test('grok-local-telemetry reads quota, today usage, recent step, and merges sou
       ],
     });
 
+    const { estimateTokens } = require('../src/grok-local-telemetry.cjs');
+    assert.ok(estimateTokens('你好世界 hello') > 0);
+
     const quota = readGrokClientQuota(tmpDir);
     assert.equal(quota?.remaining, 93.4);
     assert.equal(quota?.used, 6.6);
@@ -355,6 +358,7 @@ test('grok-local-telemetry reads quota, today usage, recent step, and merges sou
     assert.equal(usage?.userMessages, 1);
     assert.equal(usage?.assistantMessages, 1);
     assert.equal(usage?.activeSessions, 1);
+    assert.ok(usage?.estimatedTokens > 0);
 
     const step = readLocalStepState(tmpDir);
     assert.equal(step?.agentName, 'AGENT_PROJECT');

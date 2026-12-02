@@ -472,6 +472,7 @@ function syncBestQuota() {
         remaining: best.remaining,
         used: best.used,
         sampledAt: best.sampledAt,
+        nextResetMs: best.nextResetMs || null,
         planLabel: best.planLabel || '',
         source: best.source || '',
       };
@@ -486,8 +487,10 @@ function syncBestQuota() {
   return null;
 }
 
+let refreshingGuardTimer;
 function applyOfficialQuota(value, meta = {}) {
   if (value && Number.isFinite(value.remaining)) {
+    clearTimeout(refreshingGuardTimer);
     webQuota = value;
     syncBestQuota();
     quotaStatus = 'ok';
@@ -497,7 +500,16 @@ function applyOfficialQuota(value, meta = {}) {
     if (meta.status === 'refreshing') {
       quotaStatus = 'refreshing';
       quotaMessage = meta.message || '正在刷新额度…';
+      clearTimeout(refreshingGuardTimer);
+      refreshingGuardTimer = setTimeout(() => {
+        if (quotaStatus === 'refreshing' && syncBestQuota()) {
+          quotaStatus = 'ok';
+          quotaMessage = '';
+          publish();
+        }
+      }, 1600);
     } else if (meta.status) {
+      clearTimeout(refreshingGuardTimer);
       if (best && best.source === 'grok-client') {
         quotaStatus = 'ok';
         quotaMessage = '';
@@ -1184,6 +1196,7 @@ else {
         remaining: settings.officialQuota.remaining,
         used: settings.officialQuota.used,
         sampledAt: settings.officialQuota.sampledAt,
+        nextResetMs: settings.officialQuota.nextResetMs || null,
         planLabel: settings.officialQuota.planLabel || '',
         source: settings.officialQuota.source || '',
       };
@@ -1275,13 +1288,19 @@ ipcMain.handle('grok-suite', async (event, action, data) => {
     return;
   }
   if (action === 'refresh-quota' && sender === widget?.webContents) {
+    localUsage = readTodayUsageStats();
+    recentStep = readLocalStepState();
+    syncBestQuota();
     refreshQuotaProbe(applyOfficialQuota);
-    await refreshTelemetry({ includeCdp: true, forcePublish: true });
-    return { ok: true, accountQuota, localUsage, recentStep, quotaStatus, quotaMessage };
+    void refreshTelemetry({ includeCdp: true });
+    return { ok: true, state: snapshot() };
   }
   if (action === 'refresh' && sender === widget?.webContents) {
+    localUsage = readTodayUsageStats();
+    recentStep = readLocalStepState();
+    syncBestQuota();
     refreshQuotaProbe(applyOfficialQuota);
-    await refreshTelemetry({ includeCdp: true, forcePublish: true });
+    void refreshTelemetry({ includeCdp: true });
     skin?.start();
     publish();
     return snapshot();
