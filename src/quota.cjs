@@ -68,7 +68,7 @@ function looksSignedIn(text, url) {
 
 function usageTabScript() {
   return `(() => {
-    const labels = ['Usage', '用量', '使用情况', 'Spending', '消费'];
+    const labels = ['Usage', '用量', '使用情况'];
     const nodes = [...document.querySelectorAll('a,button,[role="tab"],[role="link"]')];
     const target = nodes.find(el => {
       const label = (el.textContent || '').trim();
@@ -86,18 +86,22 @@ function attachSampler(win, onUpdate) {
   async function sample() {
     if (reading || win.isDestroyed()) return;
     const url = win.webContents.getURL();
-    if (!official(url)) return;
+    if (!official(url) || win.webContents.isLoadingMainFrame()) return;
     reading = true;
     try {
-      if (tabClicks < 4) {
+      const text = await win.webContents.executeJavaScript('document.body?.innerText || ""');
+      if (win.isDestroyed() || win.webContents.getURL() !== url || win.webContents.isLoadingMainFrame()) return;
+      const quota = parseWeekly(text);
+      if (!quota && tabClicks < 4) {
         try {
           const clicked = await win.webContents.executeJavaScript(usageTabScript());
-          if (clicked) tabClicks += 1;
+          if (clicked) {
+            tabClicks += 1;
+            return;
+          }
         } catch {}
       }
-      const text = await win.webContents.executeJavaScript('document.body?.innerText || ""');
-      if (win.isDestroyed() || !official(win.webContents.getURL())) return;
-      const quota = parseWeekly(text);
+
       if (quota) onUpdate(quota, { status: 'ok', message: '' });
       else if (looksSignedIn(text, win.webContents.getURL())) {
         onUpdate(null, { status: 'need-usage', message: '已登录，但还没读到 Usage 百分比。请在用量窗口打开 Usage 页。' });
@@ -118,7 +122,7 @@ function attachSampler(win, onUpdate) {
   win.on('closed', stop);
   for (const eventName of ['did-finish-load', 'did-navigate', 'did-navigate-in-page', 'did-stop-loading']) {
     win.webContents.on(eventName, () => {
-      if (eventName === 'did-navigate' || eventName === 'did-navigate-in-page') tabClicks = 0;
+      if (eventName === 'did-navigate') tabClicks = 0;
       setTimeout(sample, 400);
     });
   }
@@ -131,12 +135,17 @@ function attachSampler(win, onUpdate) {
     } catch {}
     return { action: 'deny' };
   });
+  win.webContents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+    if (isMainFrame && code !== -3) {
+      onUpdate(null, { status: 'unavailable', message: '官网用量页面暂时无法加载，请再试一次。' });
+    }
+  });
   win.loadURL(USAGE_URL).catch(() => {});
-  return { sample, stop };
+  return { stop };
 }
 
-const samplers = new WeakMap();
 let lastReload = 0;
+let refreshTimer;
 function createQuotaSession(onUpdate, options = {}) {
   const show = options.show !== false;
   const win = new BrowserWindow({
@@ -154,7 +163,7 @@ function createQuotaSession(onUpdate, options = {}) {
       backgroundThrottling: !show,
     },
   });
-  samplers.set(win, attachSampler(win, onUpdate));
+  attachSampler(win, onUpdate);
   return win;
 }
 
@@ -182,19 +191,41 @@ function createQuotaWindow(onUpdate) {
   return sessionWindow;
 }
 
-function refreshQuotaProbe(onUpdate, hasReading) {
+function refreshQuotaProbe(onUpdate) {
   const win = startQuotaProbe(onUpdate);
-  const now = Date.now();
-  if (hasReading && now-lastReload>=4000 && !win.webContents.isLoading() &&
-      win.webContents.getURL().split('#')[0].split('?')[0] === USAGE_URL.split('?')[0].split('#')[0]) {
-    lastReload=now;
-    win.webContents.reload();
-    return;
-  }
-  samplers.get(win)?.sample();
+  if (refreshTimer) return;
+  const deadline = Date.now() + 15000;
+  const refresh = () => {
+    refreshTimer = null;
+    if (win.isDestroyed()) return;
+    const contents = win.webContents;
+    if (contents.isLoadingMainFrame()) {
+      if (Date.now() >= deadline) {
+        onUpdate(null, { status: 'unavailable', message: '官网用量页面加载超时，请再试一次。' });
+        return;
+      }
+      refreshTimer = setTimeout(refresh, 500);
+      return;
+    }
+    const url = contents.getURL();
+    if (official(url)) {
+      lastReload = Date.now();
+      contents.reloadIgnoringCache();
+    } else if (!url || url === 'about:blank' || url.startsWith('chrome-error:')) {
+      lastReload = Date.now();
+      win.loadURL(USAGE_URL).catch(() => {});
+    } else {
+      onUpdate(null, { status: 'login', message: '请在插件内的官方用量窗口完成登录，再刷新额度。' });
+    }
+  };
+  const delay = Math.max(0, 4000 - (Date.now() - lastReload));
+  if (delay) refreshTimer = setTimeout(refresh, delay);
+  else refresh();
 }
 
 function stopQuotaProbe() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
   if (sessionWindow && !sessionWindow.isDestroyed()) sessionWindow.close();
   sessionWindow = null;
 }

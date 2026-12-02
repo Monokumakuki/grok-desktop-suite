@@ -1198,11 +1198,11 @@ ipcMain.handle('grok-suite', async (event, action, data) => {
     return;
   }
   if (action === 'refresh-quota' && sender === widget?.webContents) {
-    refreshQuotaProbe(applyOfficialQuota, !!accountQuota);
+    refreshQuotaProbe(applyOfficialQuota);
     return;
   }
   if (action === 'refresh' && sender === widget?.webContents) {
-    refreshQuotaProbe(applyOfficialQuota, !!accountQuota);
+    refreshQuotaProbe(applyOfficialQuota);
     skin?.start();
     publish();
     return snapshot();

@@ -120,7 +120,7 @@ function draw(value) {
   const cached=live && (value.quotaStatus!=='ok' || Date.now()-live.sampledAt>120000);
   const quotaLabel=live ? (cached?'官网缓存 · 每周剩余':'官方账户 · 每周剩余') : '';
   const primary=live ? Math.round(live.remaining*10)/10 : value.settings.quotaCurrent;
-  const quotaHint=live ? quotaLabel : (value.quotaMessage || (value.settings.manualQuota ? '当前周期剩余 · 手动记录' : '请在插件内的官方用量窗口登录并打开 Usage（系统浏览器或 Grok Bot 的登录不会同步）'));
+  const quotaHint=live ? (cached && value.quotaMessage ? quotaLabel+' · '+value.quotaMessage : quotaLabel) : (value.quotaMessage || (value.settings.manualQuota ? '当前周期剩余 · 手动记录' : '请在插件内的官方用量窗口登录并打开 Usage（系统浏览器或 Grok Bot 的登录不会同步）'));
   const data = [
     ['Grok 额度',live || value.settings.manualQuota ? primary+'%' : '—',quotaHint],
     ['Grok 碎碎念',dialogues[dialogue],'点击角色换一句'],
@@ -143,7 +143,7 @@ function draw(value) {
 function setPage(delta) { page = (page + delta + 4) % 4; if (state) draw(state); }
 by('prev').onclick = () => setPage(-1);
 by('next').onclick = () => setPage(1);
-by('quota-settings').onclick=()=>api.call(state?.accountQuota && state.quotaStatus==='ok' ? 'refresh-quota' : 'official-usage');
+by('quota-settings').onclick=()=>state?.accountQuota && state.quotaStatus==='ok' ? requestQuotaRefresh() : api.call('official-usage');
 by('settings').onclick = () => api.call('open');
 by('toggle').onclick = () => api.call('bubble', !state?.compact);
 const pet = by('pet');
@@ -262,22 +262,23 @@ function activatePet() {
   const now = performance.now();
   if (now - lastActivate < 180) return;
   lastActivate = now;
-  api.call('refresh-quota');
+  requestQuotaRefresh();
   if (state.compact || state.bubbleClosing) api.call('bubble',false);
   else if (page===1 && now-last>=125) { dialogue=(dialogue+1)%dialogues.length; draw(state); }
   interaction();
 }
 pet.onclick = () => { if (!dragged) activatePet(); };
 by('love').onclick=()=>{lastActivity=performance.now();affection();};
-by('refresh').onclick=()=>{
+function requestQuotaRefresh() {
   lastActivity=performance.now();
-  const icon=by('refresh').firstElementChild;
-  if (state?.settings.motion) {
+  if (state?.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const icon=by('refresh').firstElementChild;
     for (const animation of icon.getAnimations()) animation.cancel();
     icon.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:430,easing:'ease-out'});
   }
-  api.call('refresh');
-};
+  return api.call('refresh-quota');
+}
+by('refresh').onclick=requestQuotaRefresh;
 setInterval(()=>{
   const now=performance.now();
   if (!state || press || document.hidden || now-lastActivity<25000 || now-lastIdleCheck<14000) return;
