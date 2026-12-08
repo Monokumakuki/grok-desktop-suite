@@ -35,6 +35,74 @@ const {
   restoreShortcutLink,
 } = require('./host-connect.cjs');
 
+const { checkUpdate, downloadUpdate } = require('./suite-update.cjs');
+const currentVersion = require('../package.json').version;
+let updateWindow, availableUpdate, pendingUpdateCheck, updateBusy, installerFile;
+let attemptedHostVersion;
+
+function findSuiteUpdate(manual = false) {
+  if (exiting || (!manual && settings.muteSuiteUpdates)) return;
+  if (updateWindow && !updateWindow.isDestroyed()) {
+    if (manual) updateWindow.focus();
+    return;
+  }
+  if (pendingUpdateCheck || updateBusy) return;
+  pendingUpdateCheck = checkUpdate(currentVersion).then(update => {
+    if (exiting || (!manual && (settings.muteSuiteUpdates || update?.version === settings.skippedSuiteVersion))) return;
+    if (!update) {
+      if (manual) dialog.showMessageBox({ message: '当前已是最新版本。' });
+      return;
+    }
+    availableUpdate = update;
+    updateWindow = makeWindow({ width: 500, height: 300, resizable: false, minimizable: false,
+      backgroundColor: '#271a2d', title: 'Grok 套件更新', show: false }, 'suite-update.html');
+    updateWindow.once('ready-to-show', () => updateWindow?.show());
+    updateWindow.on('closed', () => { updateWindow = null; });
+  }).catch(error => {
+    if (manual) dialog.showMessageBox({ type: 'warning', message: '检查更新失败', detail: error.message });
+  }).finally(() => { pendingUpdateCheck = null; });
+}
+
+async function handleUpdateChoice(choice) {
+  if (updateBusy || !availableUpdate) return;
+  if (choice === 'skip' || choice === 'mute') {
+    if (choice === 'skip') settings.skippedSuiteVersion = availableUpdate.version;
+    else settings.muteSuiteUpdates = true;
+    save();
+    updateWindow?.close();
+    return;
+  }
+  if (choice !== 'install') return;
+  updateBusy = true;
+  try {
+    installerFile = await downloadUpdate(availableUpdate);
+    app.quit();
+  } catch (error) {
+    return error.message;
+  } finally {
+    updateBusy = false;
+  }
+}
+
+function trackHostUpgrade(detail) {
+  const version = detail?.version;
+  if (!version || !settings.skin || exiting) return;
+  if (detail.applied && settings.lastSkinnedHostVersion !== version) {
+    settings.lastSkinnedHostVersion = version;
+    try { save(); } catch (error) { logLife('host-version-save-failed', error.code || 'error'); }
+  } else if (detail.needsRestart && settings.lastSkinnedHostVersion &&
+      settings.lastSkinnedHostVersion !== version && attemptedHostVersion !== version) {
+    attemptedHostVersion = version;
+    restartHostWithDebug(host, runtimePort).then(({ exe }) => {
+      host = exe;
+      skin?.start({ fast: true });
+    }).catch(error => {
+      skinStatus = error.message;
+      publish();
+    });
+  }
+}
+
 const assets = path.join(__dirname, '../assets');
 let host = findHostExecutable(process.env.GROK_BOT_EXE);
 const runtimePort = 9239;
@@ -927,6 +995,9 @@ function menu() {
   return Menu.buildFromTemplate([
     { label: '打开 Grok 官方用量', click: () => { quotaWindow = createQuotaWindow(applyOfficialQuota); } },
     { label: '壁纸与挂件设置', click: () => showPanel() },
+    { label: '检查 GitHub 更新', click: () => findSuiteUpdate(true) },
+    { label: '自动提示套件更新', type: 'checkbox', checked: !settings.muteSuiteUpdates,
+      click: item => { settings.muteSuiteUpdates = !item.checked; save(); } },
     { label: '撤销上一步 (Ctrl+Z)', enabled: history.canUndo, click: () => performUndo() },
     { label: '重做 (Ctrl+Y)', enabled: history.canRedo, click: () => performRedo() },
     { type: 'separator' },
@@ -1175,6 +1246,7 @@ else {
       () => settings,
       status => {
         skinStatus = status;
+        trackHostUpgrade(skin?.lastDetail);
         const nextKey = JSON.stringify([status, skin?.lastDetail]);
         if (nextKey !== lastSkinKey) {
           lastSkinKey = nextKey;
@@ -1208,6 +1280,7 @@ else {
     startQuotaProbe(applyOfficialQuota);
     addWidget();
     if (mode === 'skin') showPanel();
+    setTimeout(findSuiteUpdate, 8000).unref();
     logLife('ready', `mode=${mode} follow=${settings.follow}`);
     globalShortcut.register('CommandOrControl+Alt+G', () => {
       addWidget();
@@ -1219,6 +1292,13 @@ else {
     globalShortcut.register('CommandOrControl+Alt+Shift+G', () => setPass(!pass));
   });
   app.on('window-all-closed', () => {});
+  app.on('will-quit', () => {
+    if (!installerFile) return;
+    app.releaseSingleInstanceLock();
+    const installer = spawn(installerFile, [], { detached: true, stdio: 'ignore' });
+    installer.on('error', error => logLife('installer-launch-failed', error.code || 'error'));
+    installer.unref();
+  });
   app.on('before-quit', event => {
     if (exiting) return;
     event.preventDefault();
@@ -1241,6 +1321,11 @@ ipcMain.on('grok-pointer-hit', () => {});
 
 ipcMain.handle('grok-suite', async (event, action, data) => {
   const sender = event.sender;
+  if (updateWindow && sender === updateWindow.webContents) {
+    if (action === 'update-info') return { current: currentVersion, version: availableUpdate.version };
+    if (action === 'update-choice') return handleUpdateChoice(data);
+    return;
+  }
   if (sender !== widget?.webContents && sender !== panel?.webContents) return;
   if (action === 'get') return snapshot();
   if (action === 'wall-preview') {
