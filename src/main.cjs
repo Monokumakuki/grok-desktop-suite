@@ -36,12 +36,13 @@ const {
 } = require('./host-connect.cjs');
 
 const { checkUpdate, downloadUpdate } = require('./suite-update.cjs');
+const isMac = process.platform === 'darwin';
 const currentVersion = require('../package.json').version;
 let updateWindow, availableUpdate, pendingUpdateCheck, updateBusy, installerFile;
 let attemptedHostVersion;
 
 function findSuiteUpdate(manual = false) {
-  if (exiting || (!manual && settings.muteSuiteUpdates)) return;
+  if (isMac || exiting || (!manual && settings.muteSuiteUpdates)) return;
   if (updateWindow && !updateWindow.isDestroyed()) {
     if (manual) updateWindow.focus();
     return;
@@ -409,6 +410,7 @@ function snapshot() {
     : { width: 1040, height: 762 };
   return {
     settings,
+    platform: process.platform,
     wallpapers,
     hostRect,
     info,
@@ -907,7 +909,7 @@ function dock(next, persist = true) {
 }
 
 function shapeWidget(bounds = widget?.getBounds()) {
-  if (!widget || typeof widget.setShape !== 'function') return;
+  if (isMac || !widget || typeof widget.setShape !== 'function') return;
   const [width, height] = sizeOf();
   const area = activeDock ? activeArea(bounds) : null;
   const xMin = area ? Math.max(0, Math.min(width - 1, area.x - bounds.x)) : 0;
@@ -995,13 +997,14 @@ function menu() {
   return Menu.buildFromTemplate([
     { label: '打开 Grok 官方用量', click: () => { quotaWindow = createQuotaWindow(applyOfficialQuota); } },
     { label: '壁纸与挂件设置', click: () => showPanel() },
-    { label: '检查 GitHub 更新', click: () => findSuiteUpdate(true) },
-    { label: '自动提示套件更新', type: 'checkbox', checked: !settings.muteSuiteUpdates,
+    { visible: !isMac, label: '检查 GitHub 更新', click: () => findSuiteUpdate(true) },
+    { visible: !isMac, label: '自动提示套件更新', type: 'checkbox', checked: !settings.muteSuiteUpdates,
       click: item => { settings.muteSuiteUpdates = !item.checked; save(); } },
     { label: '撤销上一步 (Ctrl+Z)', enabled: history.canUndo, click: () => performUndo() },
     { label: '重做 (Ctrl+Y)', enabled: history.canRedo, click: () => performRedo() },
     { type: 'separator' },
     {
+      visible: !isMac,
       label: '启用 Grok Bot 壁纸皮肤',
       type: 'checkbox',
       checked: !!settings?.skin,
@@ -1034,8 +1037,9 @@ function menu() {
       click: () => toggleFavorite(settings.wall),
     },
     { type: 'separator' },
-    { label: '启动或切回 Grok Bot', click: launchHost },
+    { visible: !isMac, label: '启动或切回 Grok Bot', click: launchHost },
     {
+      visible: !isMac,
       label: '重启 Grok Bot 并接入皮肤',
       click: () => {
         restartHostWithDebug(host, runtimePort)
@@ -1138,7 +1142,7 @@ function raiseWidget() {
 }
 
 function hookWidgetCursor() {
-  if (cursorHooked || !widget || widget.isDestroyed()) return;
+  if (isMac || cursorHooked || !widget || widget.isDestroyed()) return;
   cursorHooked = true;
   try {
     widget.hookWindowMessage(0x0020, () => {
@@ -1164,10 +1168,11 @@ function applyMouseIgnore() {
     widgetFocusable = wantFocusable;
     try { widget.setFocusable(wantFocusable); } catch {}
   }
-  setNativeCursor(pass ? 'default' : hitCursor);
+  if (!isMac) setNativeCursor(pass ? 'default' : hitCursor);
 }
 
 function startCursorHook() {
+  if (isMac) return;
   stopCursorHook();
   if (!widget || widget.isDestroyed()) return;
   const exe = path.join(__dirname, 'native/CursorHook.exe');
@@ -1179,7 +1184,7 @@ function startCursorHook() {
   child.stdin.on('error', () => {});
   child.stderr.resume();
   child.on('exit', () => { if (cursorHook === child) cursorHook = null; });
-  setNativeCursor(pass ? 'default' : hitCursor);
+  if (!isMac) setNativeCursor(pass ? 'default' : hitCursor);
 }
 
 function stopCursorHook() {
@@ -1228,10 +1233,16 @@ else {
       skin?.start();
       showPanel();
     }
-    if (fileArgs.includes('--suite')) launchHost();
+    if (fileArgs.includes('--suite') && !isMac) launchHost();
   });
   app.whenReady().then(async () => {
     settings = loadSettings();
+    if (isMac) {
+      settings.follow = false;
+      settings.skin = false;
+      skinStatus = 'macOS · 独立挂件与壁纸库';
+      app.dock?.hide();
+    }
     host = findHostExecutable(settings.hostExecutable || process.env.GROK_BOT_EXE);
     shortcutPatched = hasShortcutBackup();
     cursorTimer = setInterval(checkBubbleCursor, 120);
@@ -1255,9 +1266,9 @@ else {
       },
       () => userWallDir
     );
-    if (mode === 'skin') skin.start();
-    if (mode === 'suite') launchHost();
-    void refreshWallpaperEngineCache().then(() => publish());
+    if (mode === 'skin' && !isMac) skin.start();
+    if (mode === 'suite' && !isMac) launchHost();
+    if (!isMac) void refreshWallpaperEngineCache().then(() => publish());
     tray = new Tray(icon);
     tray.setToolTip('Grok 壁纸与挂件');
     tray.on('click', () => showPanel());
@@ -1273,8 +1284,8 @@ else {
         source: settings.officialQuota.source || '',
       };
     }
-    void refreshTelemetry({ includeCdp: true, forcePublish: true });
-    telemetryTimer = setInterval(() => {
+    if (!isMac) void refreshTelemetry({ includeCdp: true, forcePublish: true });
+    if (!isMac) telemetryTimer = setInterval(() => {
       void refreshTelemetry({ includeCdp: Boolean(widget && (!compact || skin?.lastDetail?.connected)) });
     }, 4500);
     startQuotaProbe(applyOfficialQuota);
@@ -1321,6 +1332,9 @@ ipcMain.on('grok-pointer-hit', () => {});
 
 ipcMain.handle('grok-suite', async (event, action, data) => {
   const sender = event.sender;
+  if (isMac && ['host', 'restart-host', 'desktop', 'host-select', 'shortcut-install', 'shortcut-restore'].includes(action)) {
+    return { ok: false, error: '此功能需要 Windows 宿主集成' };
+  }
   if (updateWindow && sender === updateWindow.webContents) {
     if (action === 'update-info') return { current: currentVersion, version: availableUpdate.version };
     if (action === 'update-choice') return handleUpdateChoice(data);

@@ -52,3 +52,7 @@ Use Windows x64, Node.js, and the Windows x64 Electron 45.1.0 runtime. Run `npm 
 ## License
 
 The project source code is available under the [MIT license](LICENSE). Original and generated artwork accompanies the repository. Third-party components retain their own licenses. Grok and related marks belong to their respective owners.
+
+## macOS preview
+
+The macOS build provides a standalone desktop companion, banter, and local wallpaper library previews. The macOS preview GitHub Actions workflow builds unsigned apps for Apple Silicon and Intel. Host window following, in-app skins, Wallpaper Engine integration and in-app update installation currently require Windows. The macOS builds await device testing.

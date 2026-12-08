@@ -1,0 +1,31 @@
+name: macOS preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'src/**'
+      - 'assets/**'
+      - 'package.json'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Package and archive unsigned app
+        run: |
+          npx --yes @electron/packager@20.3.1 . 'Grok Desktop Suite' --platform=darwin --arch=${{ matrix.arch }} --electron-version=45.1.0 --out=dist --ignore='^/(test|docs|packaging|src/native)(/|$)'
+          ditto -c -k --sequesterRsrc --keepParent "dist/Grok Desktop Suite-darwin-${{ matrix.arch }}/Grok Desktop Suite.app" "dist/Grok-Desktop-Suite-macOS-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grok-Desktop-Suite-macOS-${{ matrix.arch }}
+          path: dist/Grok-Desktop-Suite-macOS-${{ matrix.arch }}.zip

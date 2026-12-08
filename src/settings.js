@@ -316,6 +316,14 @@ function updateValueBadges(s) {
 }
 
 function draw(state) {
+  if (state.platform === 'darwin') {
+    for (const id of ['host', 'restart-host', 'restart-host-btn', 'desktop', 'host-select', 'shortcut-install', 'shortcut-restore']) {
+      document.getElementById(id)?.style.setProperty('display', 'none');
+    }
+    for (const id of ['follow', 'launchAtLogin']) {
+      document.getElementById(id)?.closest('label')?.style.setProperty('display', 'none');
+    }
+  }
   latestState = state;
   by('connection').textContent = state.skinStatus;
   renderWallGalleries(state);

@@ -52,3 +52,7 @@
 ## 许可
 
 项目源码采用 MIT。项目内原创和生成的图像随仓库提供；第三方组件适用各自许可证。Grok 及相关商标属于其权利人。
+
+## macOS 预览
+
+macOS 构建提供独立桌面挂件、碎碎念和本地壁纸库预览。GitHub Actions 的 macOS preview 工作流分别构建 Apple Silicon 与 Intel 的未签名应用。Windows 宿主跟随、窗内换肤、Wallpaper Engine 联动和套件自动安装更新目前仅支持 Windows。macOS 尚未做实机验收。
