@@ -24,7 +24,8 @@ test('builtin wallpapers exist and cycle cleanly', () => {
   assert.equal(list.length, BUILTIN_WALLPAPERS.length);
   assert.equal(list.find(i => i.id === 'Couture.png')?.favorite, true);
   assert.equal(nextWallpaperId(list, 'Character-Atlas.png'), 'Character-Atlas-Side.png');
-  assert.equal(nextWallpaperId(list, 'Couture.png'), 'Character-Atlas.png');
+  assert.equal(nextWallpaperId(list, 'Couture.png'), 'Obsidian-Spectral.png');
+  assert.equal(nextWallpaperId(list, 'Obsidian-Spectral.png'), 'Character-Atlas.png');
 });
 
 test('custom wallpaper import, resolution, and deletion guardrails', () => {

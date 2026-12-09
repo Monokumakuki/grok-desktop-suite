@@ -3,9 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const BUILTIN_WALLPAPERS = [
+  { id: 'Obsidian-Spectral.png', label: '曜石女武神 · 棱镜扫屏', tone: 'dark', builtin: true },
   { id: 'Character-Atlas.png', label: '浅底角色图鉴', tone: 'light', builtin: true },
   { id: 'Character-Atlas-Side.png', label: '浅底图鉴 · 侧向版', tone: 'light', builtin: true },
   { id: 'Couture.png', label: '深色时装海报', tone: 'dark', builtin: true },
+ 
 ];
 
 const MIME_BY_EXT = {

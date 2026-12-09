@@ -820,6 +820,10 @@ async function resolveWallpaperMedia(settings, assets, userWallDir, isWeRunning)
 
   // 2. Fallback to local Grok wallpapers (3 built-ins + user imports)
   const fallbackId = settings.wall && !settings.wall.startsWith('we:') ? settings.wall : settings.fallbackWall || 'Character-Atlas.png';
+  if (fallbackId === 'Obsidian-Spectral.png' && settings.motion !== false) {
+    const video = readMediaPayload(path.join(assets, 'wallpapers', 'Obsidian-Spectral.mp4'));
+    if (video) return { ...video, source: 'local', label: fallbackId, tone: 'dark', wallKey: fallbackId };
+  }
   const localEntry = readWallpaperDataUri(fallbackId, assets, userWallDir) || readWallpaperDataUri('Character-Atlas.png', assets, userWallDir);
   if (!localEntry) return null;
   const tone = fallbackId === 'Character-Atlas.png' || fallbackId === 'Character-Atlas-Side.png' ? 'light' : 'dark';
