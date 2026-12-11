@@ -58,6 +58,25 @@ internal static class Launcher
                     launch.UseShellExecute = false;
                     launch.EnvironmentVariables["GROK_SUITE_LAUNCHER"] = stable;
                     Process.Start(launch);
+                    // Retain the current payload and one rollback. Never touch a running payload.
+                    try {
+                        var old = new DirectoryInfo(root).GetDirectories();
+                        Array.Sort(old, (a,b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                        int retained = 0;
+                        foreach (var dir in old) {
+                            if (dir.FullName.Equals(app, StringComparison.OrdinalIgnoreCase) ||
+                                dir.Name.Length != 20 || !System.Text.RegularExpressions.Regex.IsMatch(dir.Name, "^[A-F0-9]{20}$") ||
+                                !File.Exists(Path.Combine(dir.FullName, ".ready"))) continue;
+                            if (retained++ == 0) continue;
+                            bool busy = false;
+                            foreach (var proc in Process.GetProcessesByName("electron")) {
+                                try { if (proc.MainModule.FileName.StartsWith(dir.FullName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) busy = true; }
+                                catch { busy = true; }
+                                finally { proc.Dispose(); }
+                            }
+                            if (!busy) Directory.Delete(dir.FullName, true);
+                        }
+                    } catch { /* Cleanup cannot prevent launch. */ }
                 }
                 finally { gate.ReleaseMutex(); }
             }

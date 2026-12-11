@@ -56,3 +56,6 @@ The project source code is available under the [MIT license](LICENSE). Original 
 ## macOS preview
 
 The macOS build provides a standalone desktop companion, banter, and local wallpaper library previews. The macOS preview GitHub Actions workflow builds unsigned apps for Apple Silicon and Intel. Host window following, in-app skins, Wallpaper Engine integration and in-app update installation currently require Windows. The macOS builds await device testing.
+# v0.1.7 update
+
+Wallpaper reconnection now covers ordinary host launches without a debugging port, including the same host version. Removed layers and page reloads recover automatically. Bounded image caching, lazy expression loading and fewer idle background pages reduce resource use. The bundled motion wallpaper is about 24% smaller. Installed payload cleanup keeps one rollback and skips running versions. See [validation and compatibility limits](docs/v0.1.7-validation.md).

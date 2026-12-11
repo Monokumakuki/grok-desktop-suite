@@ -56,3 +56,6 @@
 ## macOS 预览
 
 macOS 构建提供独立桌面挂件、碎碎念和本地壁纸库预览。GitHub Actions 的 macOS preview 工作流分别构建 Apple Silicon 与 Intel 的未签名应用。Windows 宿主跟随、窗内换肤、Wallpaper Engine 联动和套件自动安装更新目前仅支持 Windows。macOS 尚未做实机验收。
+# v0.1.7 更新说明
+
+修复 Grok Bot 普通启动后壁纸失联：同版本重开也可恢复连接；刷新页面或壁纸节点丢失时重新挂载。图片缓存受限、表情按需加载，减少空闲后台页面与无关进程轮询；随包动态壁纸缩小约 24%。安装更新时保留一个回退版本，安全清理未运行的更旧版本。详细验证和适配边界见 [v0.1.7 验证记录](docs/v0.1.7-validation.md)。

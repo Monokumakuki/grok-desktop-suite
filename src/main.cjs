@@ -39,7 +39,8 @@ const { checkUpdate, downloadUpdate } = require('./suite-update.cjs');
 const isMac = process.platform === 'darwin';
 const currentVersion = require('../package.json').version;
 let updateWindow, availableUpdate, pendingUpdateCheck, updateBusy, installerFile;
-let attemptedHostVersion;
+let hostRecoveryPending = false;
+const hostRecoveryAttempts = new Map();
 
 function findSuiteUpdate(manual = false) {
   if (isMac || exiting || (!manual && settings.muteSuiteUpdates)) return;
@@ -87,20 +88,22 @@ async function handleUpdateChoice(choice) {
 
 function trackHostUpgrade(detail) {
   const version = detail?.version;
-  if (!version || !settings.skin || exiting) return;
+  if (!settings.skin || exiting || process.platform !== 'win32') return;
   if (detail.applied && settings.lastSkinnedHostVersion !== version) {
     settings.lastSkinnedHostVersion = version;
     try { save(); } catch (error) { logLife('host-version-save-failed', error.code || 'error'); }
-  } else if (detail.needsRestart && settings.lastSkinnedHostVersion &&
-      settings.lastSkinnedHostVersion !== version && attemptedHostVersion !== version) {
-    attemptedHostVersion = version;
+  } else if (detail?.needsRestart && detail.pid && !hostRecoveryPending && !hostRecoveryAttempts.has(detail.pid)) {
+    hostRecoveryAttempts.set(detail.pid, Date.now());
+    if (hostRecoveryAttempts.size > 32) hostRecoveryAttempts.delete(hostRecoveryAttempts.keys().next().value);
+    hostRecoveryPending = true;
+    skinStatus = '正在恢复 Grok Bot 壁纸连接…';
     restartHostWithDebug(host, runtimePort).then(({ exe }) => {
       host = exe;
       skin?.start({ fast: true });
     }).catch(error => {
       skinStatus = error.message;
       publish();
-    });
+    }).finally(() => { hostRecoveryPending = false; });
   }
 }
 
@@ -1288,7 +1291,8 @@ else {
     if (!isMac) telemetryTimer = setInterval(() => {
       void refreshTelemetry({ includeCdp: Boolean(widget && (!compact || skin?.lastDetail?.connected)) });
     }, 4500);
-    startQuotaProbe(applyOfficialQuota);
+    // Grok Bot's verified local reading avoids keeping a second Chromium account page alive.
+    if (!readGrokClientQuota()) startQuotaProbe(applyOfficialQuota);
     addWidget();
     if (mode === 'skin') showPanel();
     setTimeout(findSuiteUpdate, 8000).unref();

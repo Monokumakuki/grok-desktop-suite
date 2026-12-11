@@ -9,7 +9,7 @@ function installTheme(theme) {
   const key = '__grokSuiteWallpaper';
   const layerId = 'grok-suite-wallpaper-layer';
   const styleId = 'grok-suite-theme-style';
-  if (window[key] && window[key].owner !== theme.owner) {
+  if (window[key]) {
     try { window[key].destroy(); } catch {}
   }
 
@@ -569,27 +569,15 @@ function installTheme(theme) {
   }
 
   let rafId = 0;
-  let lastScanAt = 0;
+  let scanTimer = 0;
   let observer = window[key]?.observer;
   if (!observer) {
     observer = new MutationObserver(mutations => {
-      if (!mutations.some(m => m.addedNodes.length > 0)) return;
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        const now = performance.now();
-        if (now - lastScanAt < 50) {
-          setTimeout(() => {
-            if (window[key]?.owner === theme.owner) {
-              lastScanAt = performance.now();
-              scanSurfaces();
-            }
-          }, 50);
-          return;
-        }
-        lastScanAt = now;
+      if (scanTimer || !mutations.some(m => m.addedNodes.length || m.removedNodes.length)) return;
+      scanTimer = setTimeout(() => {
+        scanTimer = 0;
         if (window[key]?.owner === theme.owner) scanSurfaces();
-      });
+      }, 200);
     });
     observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -690,6 +678,10 @@ function installTheme(theme) {
     destroy() {
       if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
+      clearTimeout(scanTimer);
+      videoLayer.pause?.();
+      videoLayer.removeAttribute('src');
+      videoLayer.load?.();
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisChange);
       if (window.__grokSuiteCachedBlobUrl) {
@@ -855,13 +847,14 @@ async function checkWallpaperEngineRunning() {
 class Skin {
   constructor(port, assets, settings, report, getUserWallDir) {
     Object.assign(this, { port, assets, settings, report, getUserWallDir, owner: randomUUID() });
+    this.readDevToolsPort = readDevToolsPort;
     this.painted = new Set();
     this.lastDetail = { connected: false, hostRunning: false, debugPort: null, needsRestart: false };
     this.weStatus = { installed: false, running: false, activeTitle: null, source: 'local' };
   }
 
   start({ fast = false } = {}) {
-    if (!this.timer) this.timer = setInterval(() => this.tick(), 2600);
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 5000);
     if (fast) this.fastUntil = Date.now() + 8000;
     this.tick();
   }
@@ -900,8 +893,13 @@ class Skin {
 
   async discoverTargets() {
     const candidatePorts = [];
-    const activePort = readDevToolsPort();
+    const activePort = this.readDevToolsPort();
     if (activePort) candidatePorts.push(activePort);
+    if (!this.processProbeAt || Date.now() - this.processProbeAt > 30000) {
+      this.processProbeAt = Date.now();
+      this.processPorts = (await probeHostProcesses()).map(p => p.debugPort).filter(Boolean);
+    }
+    for (const port of this.processPorts || []) if (!candidatePorts.includes(port)) candidatePorts.push(port);
     if (this.port && !candidatePorts.includes(this.port)) candidatePorts.push(this.port);
     for (const p of candidatePorts) {
       try {
@@ -926,7 +924,8 @@ class Skin {
             connected: false,
             hostRunning: true,
             debugPort: null,
-            needsRestart: !hasPort,
+            needsRestart: true,
+            pid: procs[0].pid,
             version: desktopStatus?.appVersion || null,
           };
           this.report(
@@ -953,7 +952,8 @@ class Skin {
       }
 
       const needsWeProcess = settings.wall.startsWith('we:') && settings.weOnlyWhenRunning;
-      const weStatus = this.refreshWallpaperEngineStatus(true);
+      const weStatus = settings.linkWallpaperEngine || settings.wall.startsWith('we:')
+        ? this.refreshWallpaperEngineStatus(true) : Promise.resolve();
       if (needsWeProcess) await weStatus;
       const media = await resolveWallpaperMedia(settings, this.assets, this.getUserWallDir?.(), this.weStatus.running);
       if (!media) {
@@ -983,7 +983,7 @@ class Skin {
 
       const owner = this.owner;
       const signature = JSON.stringify({
-        skinRev: '20261202-noflash',
+        skinRev: '20261211-health-v2',
         wall: media.wallKey,
         imageSha: media.sha256,
         mediaKind: media.kind,
@@ -1010,13 +1010,13 @@ class Skin {
         const url = page.webSocketDebuggerUrl;
         const probe = await evaluate(
           url,
-          '({ sig: window.__grokSuiteWallpaper?.signature || null, sha: window.__grokSuiteWallpaper?.imageSha || "" })'
+          '({ sig: window.__grokSuiteWallpaper?.signature || null, sha: window.__grokSuiteWallpaper?.imageSha || "", healthy: !!document.getElementById("grok-suite-wallpaper-layer")?.isConnected && !!document.getElementById("grok-suite-theme-style")?.isConnected && document.documentElement.classList.contains("grok-suite-active") && !document.querySelector("#grok-suite-wallpaper-layer video")?.error })'
         );
         if (!settings.skin) {
           if (probe?.sig) await this.remove(url);
           continue;
         }
-        if (probe?.sig === signature) {
+        if (probe?.sig === signature && probe?.healthy) {
           this.painted.add(url);
           applied = true;
           continue;
@@ -1044,7 +1044,7 @@ class Skin {
           positionY,
           zoom,
         };
-        if (probe?.sha !== media.sha256) {
+        { // A full reinstall owns fresh observers and always receives its media.
           const isFilePage = /^file:/i.test(page.url || '');
           if (media.kind === 'video') {
             if (isFilePage && media.fileUrl) {

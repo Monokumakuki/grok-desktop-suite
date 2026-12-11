@@ -27,13 +27,14 @@ const sprite = by('sprite');
 const idleSprite = sprite.getAttribute('src');
 const dialogueImages = linkedDialogues.map((_, i) => {
   const image = new Image();
-  image.src = asset('碎碎念联动', i, dialogueFiles);
+  image.dataset.src = asset('碎碎念联动', i, dialogueFiles);
   return image;
 });
 let activeDialogueImage = null;
 
 function syncDialogueSprite() {
   const image = page === 1 && !state.compact && !state.bubbleClosing ? dialogueImages[dialogue] : null;
+  if (image && !image.getAttribute('src')) image.src = image.dataset.src;
   if (activeDialogueImage === (image || null)) return;
   activeDialogueImage = image || null;
   if (!image) {
@@ -61,7 +62,7 @@ let shownFace = null;
 const faceImages = easterEggs.map((name, i) => {
   if (!name) return null;
   const art = new Image();
-  art.src = asset('表情图层',i,easterEggs);
+  art.dataset.src = asset('表情图层',i,easterEggs);
   return art;
 });
 function face(index) {
@@ -69,6 +70,7 @@ function face(index) {
   if (index == null) { expression.hidden = true; return; }
   const art = faceImages[index];
   if (!art) return;
+  if (!art.getAttribute('src')) art.src = art.dataset.src;
   const show = () => {
     if (shownFace !== index) return;
     expression.src = art.src;

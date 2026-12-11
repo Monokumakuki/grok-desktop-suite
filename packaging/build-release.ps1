@@ -40,3 +40,10 @@ $hash = (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
 "$hash  $([IO.Path]::GetFileName($exe))" | Set-Content -Encoding ascii (Join-Path $OutputDir 'SHA256SUMS.txt')
 Write-Output $exe
 
+# Remove only this build's checked staging directory after successful packaging.
+$resolvedStage = [IO.Path]::GetFullPath($stage)
+$resolvedOutput = [IO.Path]::GetFullPath($OutputDir).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if ($resolvedStage.StartsWith($resolvedOutput, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $resolvedStage) -like 'stage-*') {
+  Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+}
+

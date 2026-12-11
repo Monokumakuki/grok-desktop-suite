@@ -373,3 +373,20 @@ test('grok-local-telemetry reads quota, today usage, recent step, and merges sou
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+
+test('discovery uses a running host custom debug port after stale defaults', async () => {
+  const http = require('node:http');
+  const { Skin } = require('../src/skin.cjs');
+  const server = http.createServer((req,res) => { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify([{type:'page', title:'Grok Bot'}])); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const skin = new Skin(1, assetsDir, () => ({}), () => {});
+    skin.readDevToolsPort = () => null;
+    skin.processProbeAt = Date.now();
+    skin.processPorts = [server.address().port];
+    const result = await skin.discoverTargets();
+    assert.equal(result.port, server.address().port);
+    assert.equal(result.targets[0].title, 'Grok Bot');
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

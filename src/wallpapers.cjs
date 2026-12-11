@@ -128,6 +128,9 @@ function readWallpaperDataUri(id, assetsDir, userWallDir) {
   const ext = path.extname(filePath).toLowerCase();
   const mime = MIME_BY_EXT[ext] || 'image/png';
   const entry = { sha256, mime, dataUri: `data:${mime};base64,${buf.toString('base64')}`, filePath };
+  // Keep at most two images; evict stale revisions of the same file as well.
+  for (const key of dataUriCache.keys()) if (key.startsWith(filePath + '|')) dataUriCache.delete(key);
+  while (dataUriCache.size >= 2) dataUriCache.delete(dataUriCache.keys().next().value);
   dataUriCache.set(cacheKey, entry);
   return entry;
 }
